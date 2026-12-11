@@ -18,7 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The drill's Moves tab (on the phone too) lists **the book's moves here**
   the same way — every move the chapter has from the position on the board,
   not only the line's — with their share and score, and the same dot; while
-  one's own move there is asked too, before it is played.
+  one's own move there is asked too, before it is played. The database's
+  figures in that tab are of the same position now — the moves played from
+  it, the line's move marked where it is known — not of the one before the
+  move just played.
 
 ### Changed
 - **The drill asks only one's main moves** — a line through one of one's own

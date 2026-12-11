@@ -4,8 +4,9 @@
 // the move did for those who played it: their performance against their
 // median rating, "+30", where the package has them — the line's move
 // marked, and a word on it ("2nd most played", "rare — 3% of games").
-// Shown when a new move is learnt, and in a review, for one's own moves and
-// the opponent's.
+// Of the position on the board: the line's move from it marked where it is
+// known (a new move learnt, a move missed, a line reviewed), else the moves
+// played there alone.
 
 import { bareSan, type Eval, type PNode, type Stats } from "./format";
 
@@ -22,8 +23,9 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 const fmtEval = (e: Eval) => ("mate" in e ? `${e.mate > 0 ? "" : "-"}M${Math.abs(e.mate)}` : `${e.cp > 0 ? "+" : ""}${(e.cp / 100).toFixed(2)}`);
 
 interface Props {
-  /** The move of the line, and its place in it (half-moves before it). */
-  move: PNode;
+  /** The line's move from the position, where it is known; and the
+   *  half-moves before the position. */
+  move: PNode | null;
   ply: number;
   /** The figures of the position the move was played from. */
   stats: Stats | undefined;
@@ -32,12 +34,12 @@ interface Props {
 }
 
 export default function MoveStats({ move, ply, stats, own }: Props) {
-  const label = `${Math.floor(ply / 2) + 1}${ply % 2 ? "…" : "."}${move.san}`;
+  const label = move ? `${Math.floor(ply / 2) + 1}${ply % 2 ? "…" : "."}${move.san}` : "The moves played here";
   if (!stats || stats.games === 0 || stats.moves.length === 0) {
     return <div className="text-label-md text-on-surface-variant">{label} — beyond the database's figures</div>;
   }
   const ranked = [...stats.moves].sort((a, b) => b[1] - a[1]);
-  const at = ranked.findIndex(([s]) => bareSan(s) === bareSan(move.san));
+  const at = move ? ranked.findIndex(([s]) => bareSan(s) === bareSan(move.san)) : -1;
   const mine = at >= 0 ? ranked[at] : null;
   // The three most played, and the line's move when it is not among them.
   const shown = ranked.slice(0, 3);
@@ -51,14 +53,14 @@ export default function MoveStats({ move, ply, stats, own }: Props) {
   const tone = (perf: number | null | undefined, elo: number | null | undefined) =>
     perf == null || elo == null ? "" : perf - (elo + edge) >= PERF_BAND ? "text-success" : perf - (elo + edge) <= -PERF_BAND ? "text-error" : "";
   // One's own rare move: the opponent will seldom have met it.
-  const verdict = !mine ? `not among the moves played here${own ? " — a surprise" : ""}`
+  const verdict = !move ? `${ply % 2 ? "Black" : "White"} to move` : !mine ? `not among the moves played here${own ? " — a surprise" : ""}`
     : mine[1] < 0.05 ? `rare — ${pct(mine[1])} of games${own ? ", a surprise" : ""}`
     : ordinal(at + 1);
   return (
     <div className="text-label-md space-y-1">
       <div>
         <span className="font-medium">{label}</span>
-        <span className="text-on-surface-variant"> — {own ? "book move · " : ""}{verdict}</span>
+        <span className="text-on-surface-variant"> — {own && move ? "book move · " : ""}{verdict}</span>
       </div>
       <div className="space-y-0.5">
         {shown.map(([san, share, score, perf, elo]) => {

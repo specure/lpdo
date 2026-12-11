@@ -537,27 +537,15 @@ export default function DrillView({ chapter, store, onClose }: Props) {
   const pill = "h-8 px-3 rounded-full text-label-md hover:brightness-110";
   const tool = "h-8 px-2 rounded-md text-label-md text-primary hover:bg-primary/8 disabled:opacity-35 disabled:hover:bg-transparent";
   const withComments = useMemo(() => hasComments(chapter), [chapter]);
-  // The figures to show: a new or missed move, the book's, where it stands;
-  // in a review the move just played; in a test the opponent's last move
-  // (one's own would give away the book's reply) — kept while the reply is
-  // played, so the tab does not flicker between a chart and nothing.
-  const ownLast = lastPlayed ? sideToMove(path.slice(0, -1)) === color : false;
-  const lastOpp = ownLast ? path.length - 2 : path.length - 1;
-  const figures = (phase === "show" || phase === "missed") && target
-    ? { move: target, ply: path.length, stats: statsHere(), own: true }
-    : reviewing && lastPlayed
-      ? { move: lastPlayed, ply: path.length - 1, stats: path.length >= 2 ? path[path.length - 2].stats : chapter.start.stats, own: ownLast }
-      : lastOpp >= 0
-        ? { move: path[lastOpp], ply: lastOpp, stats: lastOpp >= 1 ? path[lastOpp - 1].stats : chapter.start.stats, own: false }
-        : null;
   // The chapter's moves from the position on the board — the main move
   // first, then its alternatives, every line of the chapter, not only the
   // one drilled — where it has more than one; while one's own move here is
   // asked too, before it is played. `bookNext`: the line's move from here,
-  // marked where it is known (shown, missed, or the line reviewed).
+  // marked — in the book's moves and the database's — where it is known:
+  // shown, missed, or the line reviewed.
   const bookHere = (lastPlayed ? lastPlayed.children : chapter.tree).filter((n) => !n.off);
   const bookChoice = bookHere.length > 1 ? bookHere : [];
-  const bookNext = (phase === "show" || phase === "missed") ? target : replaying?.[path.length] ?? null;
+  const bookNext = reviewing ? replaying?.[path.length] ?? null : (phase === "show" || phase === "missed") ? target : null;
   const mineHere = lastPlayed ? lastPlayed.mine : chapter.start.mine;
   const evalHere = statsHere()?.eval;
   const endEval = lineMoves ? lineMoves[lineMoves.length - 1]?.engine : undefined;
@@ -815,12 +803,9 @@ export default function DrillView({ chapter, store, onClose }: Props) {
                   })}
                 </div>
               )}
-              {figures ? <MoveStats move={figures.move} ply={figures.ply} stats={figures.stats} own={figures.own} /> : (
-                <div className="text-label-md text-on-surface-variant">
-                  {statsHere()?.games ? `${statsHere()!.games.toLocaleString()} games reached this position` : "Beyond the database's figures here"}
-                  {phase === "own" && " — the moves, once yours is played."}
-                </div>
-              )}
+              {/* The database's moves from the position on the board, as the
+                  book's above. */}
+              <MoveStats move={bookNext} ply={path.length} stats={statsHere()} own={sideToMove(path) === color} />
               {chapter.mine && mineHere && mineHere.games > 0 && (
                 <div className="text-label-md">
                   <span className="text-on-surface-variant">Your games through here: </span>
