@@ -25,8 +25,12 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
   if (req.mode === "navigate") {
-    // The page: the network first, the cache offline.
-    e.respondWith(fetch(req).then((res) => {
+    // The page: the network first, the cache offline. Past the browser's
+    // own cache too ("no-cache": asked again each time, an unchanged page
+    // answered cheaply) — GitHub Pages lets a page be kept 10 minutes, which
+    // held a published update back. By URL: a navigation's own request
+    // cannot be fetched with options.
+    e.respondWith(fetch(req.url, { cache: "no-cache", credentials: "same-origin" }).then((res) => {
       const copy = res.clone();
       void caches.open(CACHE).then((c) => c.put("./", copy));
       return res;
