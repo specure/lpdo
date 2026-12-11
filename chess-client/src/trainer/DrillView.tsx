@@ -550,14 +550,15 @@ export default function DrillView({ chapter, store, onClose }: Props) {
       : lastOpp >= 0
         ? { move: path[lastOpp], ply: lastOpp, stats: lastOpp >= 1 ? path[lastOpp - 1].stats : chapter.start.stats, own: false }
         : null;
-  // The chapter's moves from the position the figures are of — the main
-  // move first, then its alternatives, every line of the chapter, not only
-  // the one drilled — where it has more than one. Only once the move is
-  // shown or played, so nothing is given away.
-  const bookHere = figures
-    ? (figures.ply ? path[figures.ply - 1].children : chapter.tree).filter((n) => !n.off)
-    : [];
+  // The chapter's moves from the position on the board — the main move
+  // first, then its alternatives, every line of the chapter, not only the
+  // one drilled — where it has more than one. Not while one's own move here
+  // is asked: that would give it away. `bookNext`: the line's move from
+  // here, where it is known (shown, missed, or the line reviewed).
+  const asked = phase === "own" && !reviewing;
+  const bookHere = asked ? [] : (lastPlayed ? lastPlayed.children : chapter.tree).filter((n) => !n.off);
   const bookChoice = bookHere.length > 1 ? bookHere : [];
+  const bookNext = (phase === "show" || phase === "missed") ? target : replaying?.[path.length] ?? null;
   const mineHere = lastPlayed ? lastPlayed.mine : chapter.start.mine;
   const evalHere = statsHere()?.eval;
   const endEval = lineMoves ? lineMoves[lineMoves.length - 1]?.engine : undefined;
@@ -797,15 +798,15 @@ export default function DrillView({ chapter, store, onClose }: Props) {
               <div className="text-label-sm text-on-surface-variant">From White's side. No engine runs here; the figures come with the chapter.</div>
             </>)}
             {tab === "reference" && (<>
-              {figures && bookChoice.length > 0 && (
+              {bookChoice.length > 0 && (
                 <div className="text-label-md space-y-0.5">
                   <div className="text-on-surface-variant">The book's moves here</div>
                   {bookChoice.map((n, i) => {
-                    const m = figures.stats?.moves.find(([san]) => bareSan(san) === bareSan(n.san));
-                    const line = n === figures.move;
+                    const m = statsHere()?.moves.find(([san]) => bareSan(san) === bareSan(n.san));
+                    const line = n === bookNext;
                     return (
                       <div key={n.uci} className={`flex items-center gap-2 ${line ? "text-on-surface font-medium" : "text-on-surface-variant"}`}>
-                        <span className="w-16 shrink-0 font-mono truncate">{Math.floor(figures.ply / 2) + 1}{figures.ply % 2 ? "…" : "."}{n.san}</span>
+                        <span className="w-16 shrink-0 font-mono truncate">{Math.floor(path.length / 2) + 1}{path.length % 2 ? "…" : "."}{n.san}</span>
                         <span className="w-20 shrink-0">{i === 0 ? "main" : "alternative"}</span>
                         <span className="flex-1 min-w-0 tabular-nums" title="Its share of the games here, and the score for the side playing it">
                           {m ? `${Math.round(m[1] * 100)}% · scores ${Math.round(m[2] * 100)}%` : "not in the database"}
