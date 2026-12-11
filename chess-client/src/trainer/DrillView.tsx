@@ -53,7 +53,7 @@ interface LineRec { moves: PNode[]; missed: number[] }
 type Tab = "line" | "tree" | "comments" | "engine" | "reference" | "session";
 const TABS: { id: Tab; label: string }[] = [
   { id: "line", label: "Line" }, { id: "tree", label: "Tree" }, { id: "comments", label: "Comments" }, { id: "engine", label: "Engine" },
-  { id: "reference", label: "Reference" }, { id: "session", label: "Session" },
+  { id: "reference", label: "Moves" }, { id: "session", label: "Session" },
 ];
 const TAB_KEY = "lpdoDrillTab";
 const readTab = (): Tab => { try { const v = localStorage.getItem(TAB_KEY); return TABS.some((t) => t.id === v) ? (v as Tab) : "line"; } catch { return "line"; } };
@@ -537,19 +537,15 @@ export default function DrillView({ chapter, store, onClose }: Props) {
   const pill = "h-8 px-3 rounded-full text-label-md hover:brightness-110";
   const tool = "h-8 px-2 rounded-md text-label-md text-primary hover:bg-primary/8 disabled:opacity-35 disabled:hover:bg-transparent";
   const withComments = useMemo(() => hasComments(chapter), [chapter]);
-  // The figures to show: a new or missed move, the book's, where it stands;
-  // in a review the move just played; in a test the opponent's last move
-  // (one's own would give away the book's reply) — kept while the reply is
-  // played, so the tab does not flicker between a chart and nothing.
-  const ownLast = lastPlayed ? sideToMove(path.slice(0, -1)) === color : false;
-  const lastOpp = ownLast ? path.length - 2 : path.length - 1;
-  const figures = (phase === "show" || phase === "missed") && target
-    ? { move: target, ply: path.length, stats: statsHere(), own: true }
-    : reviewing && lastPlayed
-      ? { move: lastPlayed, ply: path.length - 1, stats: path.length >= 2 ? path[path.length - 2].stats : chapter.start.stats, own: ownLast }
-      : lastOpp >= 0
-        ? { move: path[lastOpp], ply: lastOpp, stats: lastOpp >= 1 ? path[lastOpp - 1].stats : chapter.start.stats, own: false }
-        : null;
+  // The chapter's moves from the position on the board — the main move
+  // first, then its alternatives, every line of the chapter, not only the
+  // one drilled — where it has more than one; while one's own move here is
+  // asked too, before it is played. `bookNext`: the line's move from here,
+  // marked — in the book's moves and the database's — where it is known:
+  // shown, missed, or the line reviewed.
+  const bookHere = (lastPlayed ? lastPlayed.children : chapter.tree).filter((n) => !n.off);
+  const bookChoice = bookHere.length > 1 ? bookHere : [];
+  const bookNext = reviewing ? replaying?.[path.length] ?? null : (phase === "show" || phase === "missed") ? target : null;
   const mineHere = lastPlayed ? lastPlayed.mine : chapter.start.mine;
   const evalHere = statsHere()?.eval;
   const endEval = lineMoves ? lineMoves[lineMoves.length - 1]?.engine : undefined;
@@ -659,7 +655,7 @@ export default function DrillView({ chapter, store, onClose }: Props) {
             )}
             {status && <div className={`text-title-sm ${phase === "missed" ? "text-error" : phase === "show" ? "text-primary" : ""}`}>{status}</div>}
             {/* A new move: the book's, and how it stands among the moves
-                played here (the figures in Reference). */}
+                played here (the figures in Moves). */}
             {phase === "show" && target && (
               <div className="text-body-sm">The book plays {describeBookMove(target, statsHere())}</div>
             )}
@@ -692,7 +688,7 @@ export default function DrillView({ chapter, store, onClose }: Props) {
               here now one might not expect. */}
           <div className="shrink-0 mt-1 px-2 flex border-b border-outline/40 overflow-x-auto" role="tablist">
             {TABS.map((t) => {
-              const dot = (t.id === "comments" && !!comment) || (t.id === "engine" && atEnd && !!endEval);
+              const dot = (t.id === "comments" && !!comment) || (t.id === "engine" && atEnd && !!endEval) || (t.id === "reference" && bookChoice.length > 0);
               return (
                 <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => pickTab(t.id)}
                   className={`h-9 px-1.5 text-label-md whitespace-nowrap border-b-2 -mb-px ${tab === t.id ? "border-primary text-primary" : "border-transparent text-on-surface-variant hover:text-on-surface"}`}>
@@ -789,12 +785,27 @@ export default function DrillView({ chapter, store, onClose }: Props) {
               <div className="text-label-sm text-on-surface-variant">From White's side. No engine runs here; the figures come with the chapter.</div>
             </>)}
             {tab === "reference" && (<>
-              {figures ? <MoveStats move={figures.move} ply={figures.ply} stats={figures.stats} own={figures.own} /> : (
-                <div className="text-label-md text-on-surface-variant">
-                  {statsHere()?.games ? `${statsHere()!.games.toLocaleString()} games reached this position` : "Beyond the database's figures here"}
-                  {phase === "own" && " — the moves, once yours is played."}
+              {bookChoice.length > 0 && (
+                <div className="text-label-md space-y-0.5">
+                  <div className="text-on-surface-variant">The book's moves here</div>
+                  {bookChoice.map((n, i) => {
+                    const m = statsHere()?.moves.find(([san]) => bareSan(san) === bareSan(n.san));
+                    const line = n === bookNext;
+                    return (
+                      <div key={n.uci} className={`flex items-center gap-2 ${line ? "text-on-surface font-medium" : "text-on-surface-variant"}`}>
+                        <span className="w-16 shrink-0 font-mono truncate">{Math.floor(path.length / 2) + 1}{path.length % 2 ? "…" : "."}{n.san}</span>
+                        <span className="w-20 shrink-0">{i === 0 ? "main" : "alternative"}</span>
+                        <span className="flex-1 min-w-0 tabular-nums" title="Its share of the games here, and the score for the side playing it">
+                          {m ? `${Math.round(m[1] * 100)}% · scores ${Math.round(m[2] * 100)}%` : "not in the database"}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
+              {/* The database's moves from the position on the board, as the
+                  book's above. */}
+              <MoveStats move={bookNext} ply={path.length} stats={statsHere()} own={sideToMove(path) === color} />
               {chapter.mine && mineHere && mineHere.games > 0 && (
                 <div className="text-label-md">
                   <span className="text-on-surface-variant">Your games through here: </span>

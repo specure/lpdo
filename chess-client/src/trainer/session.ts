@@ -28,7 +28,8 @@ export interface Session {
   /** Where the lines are counted from: the chapter's trunk — down to where
    *  it first branches — or the focus, whichever is deeper. */
   from: PNode[];
-  /** All the lines from there (switched-off ones left out). */
+  /** All the main lines from there (switched-off ones and one's own
+   *  alternatives left out). */
   of: number;
   /** The share of the games from `from` that stay within the chapter to
    *  the end of one of its lines. */
@@ -193,7 +194,9 @@ export function cutRare(lines: Line[], use: Map<PNode, number>, color: Side, kee
  *  first, up to `target` (at least one line). Counted from the trunk below
  *  `path`, by the lines' weight — their share of the games that stay in the
  *  chapter — so 80% can always be reached, and a line is not favoured for
- *  ending early. At 100% every line, one's own alternatives too. With
+ *  ending early. Only one's main repertoire: a line through one of one's
+ *  own alternatives (a move of one's own not the book's first choice) is
+ *  never drilled — at each of one's turns there is one move to know. With
  *  `cut`, below 100%, the lines' rare ends are cut (`cutRare`), keeping the
  *  coverage's share of the lines' use. */
 export function chooseLines(chapter: LpdoChapter, target: Target, path: PNode[] = focusRoot(chapter).path, cut = false): Session {
@@ -202,30 +205,28 @@ export function chooseLines(chapter: LpdoChapter, target: Target, path: PNode[] 
   const all = linesFrom(chapter, from, use);
   // The trunk's own moves: every game in the chapter reaches them.
   from.forEach((n, i) => { if (((i % 2 === 0) ? "white" : "black") === chapter.book.color) use.set(n, 1); });
-  const reach = all.filter((l) => !l.alternative).reduce((n, l) => n + l.likelihood, 0);
-  // One's main repertoire first, most likely first; then one's own
-  // alternatives.
-  const ranked = [...all].sort((a, b) => Number(a.alternative) - Number(b.alternative) || b.weight - a.weight);
+  // One's main repertoire only: one's own alternatives left out.
+  const main = all.filter((l) => !l.alternative);
+  const reach = main.reduce((n, l) => n + l.likelihood, 0);
+  // Most likely first.
+  const ranked = [...main].sort((a, b) => b.weight - a.weight);
   const color = chapter.book.color;
   const chosen: Line[] = [];
   let coverage = 0;
-  // At 100%, the whole chapter: one's own alternatives too, which the
-  // coverage does not count.
-  const whole = "coverage" in target && target.coverage >= 1;
   for (const l of ranked) {
-    if (chosen.length && !whole) {
+    if (chosen.length) {
       if ("coverage" in target && coverage >= target.coverage - 1e-9) break;
       if ("minutes" in target && estimateMinutes(decisions([...chosen, l], color)) > target.minutes) break;
     }
     chosen.push(l);
-    if (!l.alternative) coverage += l.weight;
+    coverage += l.weight;
   }
   // Back in the chapter's order, for reading.
-  const order = new Map(all.map((l, i) => [l, i]));
+  const order = new Map(main.map((l, i) => [l, i]));
   chosen.sort((a, b) => order.get(a)! - order.get(b)!);
   // At 100% the lines are whole, nobody-plays-it or not.
   const keep = "coverage" in target ? target.coverage : 1;
   const trimmed = cut && keep < 1 ? cutRare(chosen, use, color, keep) : { lines: chosen, cut: 0 };
   const d = decisions(trimmed.lines, color);
-  return { lines: trimmed.lines, cut: trimmed.cut, from, of: all.length, reach: Math.min(reach, 1), coverage: Math.min(coverage, 1), decisions: d, minutes: estimateMinutes(d) };
+  return { lines: trimmed.lines, cut: trimmed.cut, from, of: main.length, reach: Math.min(reach, 1), coverage: Math.min(coverage, 1), decisions: d, minutes: estimateMinutes(d) };
 }

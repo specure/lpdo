@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **The book's moves next to the database's** — where a repertoire chapter
+  has more than one move from the position on the board, the tab of the
+  database's moves lists them first, under **Book**, in the chapter's order
+  (*main*, then *alternative*), each with the database's figures for it,
+  and the database's moves under **Database** below. The position is found
+  wherever the chapter reaches it, by transposition too. A blue dot on the
+  tab's name says there is such a choice here while another tab is open.
+  The drill's Moves tab (on the phone too) lists **the book's moves here**
+  the same way — every move the chapter has from the position on the board,
+  not only the line's — with their share and score, and the same dot; while
+  one's own move there is asked too, before it is played. The database's
+  figures in that tab are of the same position now — the moves played from
+  it, the line's move marked where it is known — not of the one before the
+  move just played.
+
+### Changed
+- **The drill asks only one's main moves** — a line through one of one's own
+  alternatives (a second move of one's own at a branch, such as 14.Qxc7
+  next to the main 14.Rxb4) is no longer drilled, at 100% coverage either:
+  at each of one's turns there is one move to know. The opponent's branches
+  are drilled as before.
+- **Reference is now Moves** — the tab with the database's moves, on the
+  Analysis and Repertoire pages and in the drill.
+
 ## [0.26.0] - 2026-11-27
 
 ### Added

@@ -373,8 +373,10 @@ under 1% of the games. From there, at each opponent move:
   with the chapter's **reach** — how many games from the trunk stay in it to
   the end of a line.
 
-One's own alternatives (a second move of one's own at a branch) rank after
-the main repertoire. Lines switched off are left out.
+Only one's main repertoire is drilled: a line through one's own
+alternative (a second move of one's own at a branch, such as 14.Qxc7 next
+to the main 14.Rxb4) is left out, so at each of one's turns there is one
+move to know. Lines switched off are left out too.
 
 A session starts from a chapter (several, or a branch — the focus, or one
 picked in the tree) and takes its lines in order of weight until they reach
