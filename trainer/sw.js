@@ -7,8 +7,8 @@
 // arrives on the next start) and from the cache when not. No requests leave
 // for anywhere else.
 
-const VERSION = "7bee8d4cfd63"; // set by the build
-const PRECACHE = ["./","./assets/buffer-DZ_0WxCS.js","./assets/bytewords-yxWEHte1.js","./assets/cbor-D77KeOsB.js","./assets/fountainUtils-1p8L9Mjd.js","./assets/index-DBToWKZG.css","./assets/index-DlMfkkXp.js","./assets/utils-O09MM64b.js","./icon-180.png","./icon-192.png","./icon-512.png","./index.html","./manifest.webmanifest"]; // set by the build
+const VERSION = "97b82e5c1098"; // set by the build
+const PRECACHE = ["./","./assets/buffer-BUdGJmJa.js","./assets/bytewords-Dlw631VD.js","./assets/cbor-BuPAjAie.js","./assets/fountainUtils-BFWZwsFx.js","./assets/index-B-F0OXmj.js","./assets/index-N9UTIWgG.css","./assets/utils-D5rywVDk.js","./icon-180.png","./icon-192.png","./icon-512.png","./index.html","./manifest.webmanifest"]; // set by the build
 const CACHE = `lpdo-trainer-${VERSION}`;
 
 self.addEventListener("install", (e) => {
@@ -25,8 +25,12 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
   if (req.mode === "navigate") {
-    // The page: the network first, the cache offline.
-    e.respondWith(fetch(req).then((res) => {
+    // The page: the network first, the cache offline. Past the browser's
+    // own cache too ("no-cache": asked again each time, an unchanged page
+    // answered cheaply) — GitHub Pages lets a page be kept 10 minutes, which
+    // held a published update back. By URL: a navigation's own request
+    // cannot be fetched with options.
+    e.respondWith(fetch(req.url, { cache: "no-cache", credentials: "same-origin" }).then((res) => {
       const copy = res.clone();
       void caches.open(CACHE).then((c) => c.put("./", copy));
       return res;
