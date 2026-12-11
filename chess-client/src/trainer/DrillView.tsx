@@ -550,6 +550,14 @@ export default function DrillView({ chapter, store, onClose }: Props) {
       : lastOpp >= 0
         ? { move: path[lastOpp], ply: lastOpp, stats: lastOpp >= 1 ? path[lastOpp - 1].stats : chapter.start.stats, own: false }
         : null;
+  // The chapter's moves from the position the figures are of — the main
+  // move first, then its alternatives, every line of the chapter, not only
+  // the one drilled — where it has more than one. Only once the move is
+  // shown or played, so nothing is given away.
+  const bookHere = figures
+    ? (figures.ply ? path[figures.ply - 1].children : chapter.tree).filter((n) => !n.off)
+    : [];
+  const bookChoice = bookHere.length > 1 ? bookHere : [];
   const mineHere = lastPlayed ? lastPlayed.mine : chapter.start.mine;
   const evalHere = statsHere()?.eval;
   const endEval = lineMoves ? lineMoves[lineMoves.length - 1]?.engine : undefined;
@@ -692,7 +700,7 @@ export default function DrillView({ chapter, store, onClose }: Props) {
               here now one might not expect. */}
           <div className="shrink-0 mt-1 px-2 flex border-b border-outline/40 overflow-x-auto" role="tablist">
             {TABS.map((t) => {
-              const dot = (t.id === "comments" && !!comment) || (t.id === "engine" && atEnd && !!endEval);
+              const dot = (t.id === "comments" && !!comment) || (t.id === "engine" && atEnd && !!endEval) || (t.id === "reference" && bookChoice.length > 0);
               return (
                 <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => pickTab(t.id)}
                   className={`h-9 px-1.5 text-label-md whitespace-nowrap border-b-2 -mb-px ${tab === t.id ? "border-primary text-primary" : "border-transparent text-on-surface-variant hover:text-on-surface"}`}>
@@ -789,6 +797,24 @@ export default function DrillView({ chapter, store, onClose }: Props) {
               <div className="text-label-sm text-on-surface-variant">From White's side. No engine runs here; the figures come with the chapter.</div>
             </>)}
             {tab === "reference" && (<>
+              {figures && bookChoice.length > 0 && (
+                <div className="text-label-md space-y-0.5">
+                  <div className="text-on-surface-variant">The book's moves here</div>
+                  {bookChoice.map((n, i) => {
+                    const m = figures.stats?.moves.find(([san]) => bareSan(san) === bareSan(n.san));
+                    const line = n === figures.move;
+                    return (
+                      <div key={n.uci} className={`flex items-center gap-2 ${line ? "text-on-surface font-medium" : "text-on-surface-variant"}`}>
+                        <span className="w-16 shrink-0 font-mono truncate">{Math.floor(figures.ply / 2) + 1}{figures.ply % 2 ? "…" : "."}{n.san}</span>
+                        <span className="w-20 shrink-0">{i === 0 ? "main" : "alternative"}</span>
+                        <span className="flex-1 min-w-0 tabular-nums" title="Its share of the games here, and the score for the side playing it">
+                          {m ? `${Math.round(m[1] * 100)}% · scores ${Math.round(m[2] * 100)}%` : "not in the database"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               {figures ? <MoveStats move={figures.move} ply={figures.ply} stats={figures.stats} own={figures.own} /> : (
                 <div className="text-label-md text-on-surface-variant">
                   {statsHere()?.games ? `${statsHere()!.games.toLocaleString()} games reached this position` : "Beyond the database's figures here"}

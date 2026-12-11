@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the database's moves under **Database** below. The position is found
   wherever the chapter reaches it, by transposition too. A blue dot on the
   tab's name says there is such a choice here while another tab is open.
+  The drill's Moves tab (on the phone too) lists **the book's moves here**
+  the same way — every move the chapter has from the position of the move
+  shown, not only the line's — with their share and score, and the same dot.
 
 ### Changed
 - **The drill asks only one's main moves** — a line through one of one's own
