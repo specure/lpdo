@@ -552,11 +552,10 @@ export default function DrillView({ chapter, store, onClose }: Props) {
         : null;
   // The chapter's moves from the position on the board — the main move
   // first, then its alternatives, every line of the chapter, not only the
-  // one drilled — where it has more than one. Not while one's own move here
-  // is asked: that would give it away. `bookNext`: the line's move from
-  // here, where it is known (shown, missed, or the line reviewed).
-  const asked = phase === "own" && !reviewing;
-  const bookHere = asked ? [] : (lastPlayed ? lastPlayed.children : chapter.tree).filter((n) => !n.off);
+  // one drilled — where it has more than one; while one's own move here is
+  // asked too, before it is played. `bookNext`: the line's move from here,
+  // marked where it is known (shown, missed, or the line reviewed).
+  const bookHere = (lastPlayed ? lastPlayed.children : chapter.tree).filter((n) => !n.off);
   const bookChoice = bookHere.length > 1 ? bookHere : [];
   const bookNext = (phase === "show" || phase === "missed") ? target : replaying?.[path.length] ?? null;
   const mineHere = lastPlayed ? lastPlayed.mine : chapter.start.mine;

@@ -17,8 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tab's name says there is such a choice here while another tab is open.
   The drill's Moves tab (on the phone too) lists **the book's moves here**
   the same way — every move the chapter has from the position on the board,
-  not only the line's — with their share and score, and the same dot; not
-  while one's own move there is asked.
+  not only the line's — with their share and score, and the same dot; while
+  one's own move there is asked too, before it is played.
 
 ### Changed
 - **The drill asks only one's main moves** — a line through one of one's own
