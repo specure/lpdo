@@ -4,10 +4,13 @@
 #
 # Built from chess-client (vite.trainer.config.ts → dist-trainer/) and copied
 # into the gh-pages branch — trainer/ when the trainer's code changes on
-# main, trainer-next/ on a push to the `trainer-next` branch (any branch
-# pushed there: `git push -f origin HEAD:trainer-next`), so a change is on
-# the phone in a few minutes without waiting for CI and CodeQL on the pull
-# request. By hand, the folder is chosen. The rest of gh-pages (the APT
+# main or on a push to the `trainer-release` branch, trainer-next/ on a push
+# to the `trainer-next` branch (any branch pushed there:
+# `git push -f origin HEAD:trainer-next`, `HEAD:trainer-release`), so a
+# change is on the phone in a few minutes without waiting for CI and CodeQL
+# on the pull request. What is pushed to trainer-release is on the real
+# trainer until main next publishes over it — so merge it. By hand, the
+# folder is chosen. The rest of gh-pages (the APT
 # repository) is checked out and published as it is. The preview is its own
 # page to add to the Home Screen, with its own chapters and cards: a web app
 # on an iPhone's Home Screen has a store of its own, so nothing is shared
@@ -16,7 +19,7 @@ name: Phone trainer
 
 on:
   push:
-    branches: [main, trainer-next]
+    branches: [main, trainer-release, trainer-next]
     paths:
       - "chess-client/src/trainer/**"
       - "chess-client/src/trainer-app/**"
@@ -54,7 +57,10 @@ jobs:
         run: |
           folder="${{ inputs.folder }}"
           if [ -z "$folder" ]; then
-            if [ "${{ github.ref_name }}" = main ]; then folder=trainer; else folder=trainer-next; fi
+            case "${{ github.ref_name }}" in
+              main|trainer-release) folder=trainer ;;
+              *) folder=trainer-next ;;
+            esac
           fi
           echo "folder=$folder" >> "$GITHUB_OUTPUT"
           echo "Publishing ${{ github.ref_name }} (${{ github.sha }}) to $folder/"
