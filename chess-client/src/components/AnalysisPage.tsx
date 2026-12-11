@@ -15,7 +15,9 @@ import type { EngineHistory } from "../api";
 import PrintDialog, { ExportableGame } from "./games/PrintDialog";
 import { useShowEngineGames, engineParam as engineParamFor } from "../lib/engineGames";
 import { ArrowToggles, dbArrows, engineArrows, useArrowToggles, type CombinedMove } from "./HintArrows";
-import { saveChapterMoves, type ChapterDocument, type LineMatch } from "../lib/repertoire";
+import { getChapter, saveChapterMoves, type ChapterDocument, type LineMatch } from "../lib/repertoire";
+import { bookMoveIndex, positionKey } from "../lib/bookMoves";
+import { parsePgnTree } from "../lib/parsePgnTree";
 import LinesPanel from "./repertoire/LinesPanel";
 import MyGamesPanel from "./repertoire/MyGamesPanel";
 import RepertoireMatchPanel, { matchCount, useRepertoireMatch } from "./repertoire/RepertoireMatchPanel";
@@ -250,7 +252,7 @@ export default function AnalysisPage({
     if (activeKey) onTabState(activeKey, { flipped });
   }, [activeKey, onTabState]);
 
-  // Right column, top: Reference or Games. Persisted so the view comes back
+  // Right column, top: Moves or Games. Persisted so the view comes back
   // the way it was left, like the rest of the Analysis state. (The Engine
   // was a third tab; it now has the panel below, always shown.)
   const [tab, setTab] = useState<RightTab>(() => {
@@ -263,7 +265,7 @@ export default function AnalysisPage({
   const bookId = myGamesBook?.id ?? null;
   useEffect(() => { if (bookId != null) setTab("mine"); }, [bookId]);
   // Lines and My games are a repertoire chapter's — not a model game's:
-  // elsewhere, Reference.
+  // elsewhere, Moves.
   const repertoireChapter = !!active?.document && !active.document.model;
   // The Repertoire tab is a game's: the chapters it went into.
   const repertoireMatch = !!active && !active.document && !!onOpenRepertoire;
@@ -414,7 +416,7 @@ export default function AnalysisPage({
   ) : null;
 
 
-  // Moves the panels ask the board to play — a Reference row or an Engine
+  // Moves the panels ask the board to play — a Moves row or an Engine
   // line. They land on the board as a scratch line, which the game never sees
   // unless the user keeps it. `seq` lets the same move be sent twice.
   const [playRequest, setPlayRequest] = useState<{ sans: string[]; seq: number } | null>(null);
@@ -443,6 +445,26 @@ export default function AnalysisPage({
       .catch((e) => { if (!(e instanceof DOMException && e.name === "AbortError")) { setRefMoves([]); setRefLoading(false); } });
   }, [active?.key, effFen, engineParam]);
 
+  // The book's moves from the position on the board (a repertoire chapter):
+  // shown in Moves next to the database's where the book has more than
+  // one. The chapter read again when it is edited, so a move just added
+  // counts.
+  const chapterDocId = repertoireChapter ? active?.document?.id ?? null : null;
+  const [bookIndex, setBookIndex] = useState<Map<string, string[]> | null>(null);
+  useEffect(() => {
+    if (chapterDocId == null) { setBookIndex(null); return; }
+    let gone = false;
+    getChapter(chapterDocId)
+      .then((c) => { if (!gone) setBookIndex(bookMoveIndex(parsePgnTree(c.pgn))); })
+      .catch(() => { if (!gone) setBookIndex(null); });
+    return () => { gone = true; };
+  }, [chapterDocId, chapterVersion, documentReload, linesSaved]);
+  const bookMoves = useMemo(() => {
+    const here = bookIndex?.get(positionKey(effFen)) ?? [];
+    return here.length > 1 ? here : [];
+  }, [bookIndex, effFen]);
+  const bare = (san: string) => san.replace(/[+#!?]+$/, "");
+
   // E — related games that reached this position (skip the start position).
   useEffect(() => {
     if (!active || atStart) { setRelated([]); setRelatedTotal(null); return; }
@@ -462,7 +484,7 @@ export default function AnalysisPage({
   }, [active?.key, effFen, atStart, engineParam]);
 
   // The board's arrows (see HintArrows): the database's most played moves
-  // (the Reference moves covering three quarters of the games) and every
+  // (the Moves tab's moves covering three quarters of the games) and every
   // engine's strong moves (from the Engine panel) — as the checkboxes have them.
   const [engineMoves, setEngineMoves] = useState<CombinedMove[]>([]);
   const arrowToggles = useArrowToggles("analysis");
@@ -608,7 +630,7 @@ export default function AnalysisPage({
 
         <Separator className={vHandle} {...rz.separator(off + 2)} />
 
-        {/* Position intel: Reference or the related games above, one tab at
+        {/* Position intel: Moves (the database's, and the book's) or the related games above, one tab at
             a time, and the engines below — always in view, so it is plain
             whether they run, and they keep running while the tabs change. */}
         <Panel
@@ -621,9 +643,9 @@ export default function AnalysisPage({
               <div className={panel}>
                 <div className="shrink-0 flex items-center gap-1 px-2 py-1.5 border-b border-outline/40 overflow-x-auto">
                   {([
-                    // Reference and Games are two views of the same games, so they
+                    // Moves and Games are two views of the same games, so they
                     // sit together; the cloud engine is a different question.
-                    { key: "reference", label: "Reference" },
+                    { key: "reference", label: "Moves", dot: bookMoves.length > 0, dotTitle: "The book has more than one move here" },
                     { key: "related", label: `Games${relatedTotal != null ? ` · ${relatedTotal.toLocaleString()}` : ""}` },
                     ...(repertoireChapter ? [{ key: "lines" as RightTab, label: "Lines" }, { key: "mine" as RightTab, label: "My games" }] : []),
                     ...(repertoireMatch ? [{
@@ -633,16 +655,17 @@ export default function AnalysisPage({
                         ? `This game went into ${matched.books} ${matched.books === 1 ? "book" : "books"}, ${matched.chapters} ${matched.chapters === 1 ? "chapter" : "chapters"} of your ${match.color === "white" ? "White" : "Black"} repertoire`
                         : undefined,
                     }] : []),
-                  ] as { key: RightTab; label: string; title?: string }[]).map((t) => (
+                  ] as { key: RightTab; label: string; title?: string; dot?: boolean; dotTitle?: string }[]).map((t) => (
                     <button
                       key={t.key}
-                      title={t.title}
+                      title={t.dot && shownTab !== t.key ? t.dotTitle : t.title}
                       onClick={() => setTab(t.key)}
                       className={`h-7 px-3 rounded-full text-label-md whitespace-nowrap transition-colors duration-short3 ease-standard ${
                         shownTab === t.key ? "bg-secondary-container text-on-secondary-container" : "text-on-surface-variant hover:bg-on-surface/8 active:bg-on-surface/12"
                       }`}
                     >
                       {t.label}
+                      {t.dot && shownTab !== t.key && <span className="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-primary align-middle" aria-label={t.dotTitle} />}
                     </button>
                   ))}
                   <button
@@ -651,8 +674,8 @@ export default function AnalysisPage({
                       showEngines ? "bg-secondary-container text-on-secondary-container" : "text-on-surface-variant hover:bg-on-surface/8 active:bg-on-surface/12"
                     }`}
                     title={showEngines
-                      ? "Engine games (TCEC and the like) count in Reference and Games. Click to leave them out."
-                      : "Engine games are left out of Reference and Games. Click to count them."}
+                      ? "Engine games (TCEC and the like) count in Moves and Games. Click to leave them out."
+                      : "Engine games are left out of Moves and Games. Click to count them."}
                   >
                     Engine games
                   </button>
@@ -689,11 +712,36 @@ export default function AnalysisPage({
                 ) : shownTab === "reference" ? (
                   refLoading ? (
                     <div className="p-3 text-center text-on-surface-variant text-body-sm">Loading…</div>
-                  ) : refMoves.length === 0 ? (
+                  ) : refMoves.length === 0 && bookMoves.length === 0 ? (
                     <div className="p-3 text-center text-on-surface-variant text-body-sm">No games from this position</div>
                   ) : (
                     <div className="flex-1 overflow-y-auto p-2">
-                      <div className="flex items-center text-label-sm text-on-surface-variant px-2 mb-1 select-none">
+                      {bookMoves.length > 0 && (
+                        <>
+                          <div className="px-2 mb-1 text-label-sm text-on-surface-variant select-none" title="The moves the chapter has from this position, in its order: the main move first">Book</div>
+                          {bookMoves.map((san, i) => {
+                            const s = refMoves.find((m) => bare(m.mv) === bare(san));
+                            return (
+                              <button
+                                key={san}
+                                onClick={() => playSans([san])}
+                                title="Play this move on the board (not saved in the game)"
+                                className="w-full flex items-center text-body-sm px-2 py-1 rounded-sm text-on-surface text-left hover:bg-on-surface/8 active:bg-on-surface/12 transition-colors duration-short3 ease-standard">
+                                <span className="w-24 font-mono truncate text-left">{movePrefix}{san}</span>
+                                <span className="w-20 text-right">{s ? s.games.toLocaleString() : "—"}</span>
+                                <span className="w-10 text-right text-success">{s ? Math.round(s.w_pct) : ""}</span>
+                                <span className="w-10 text-right text-on-surface-variant">{s ? Math.round(s.d_pct) : ""}</span>
+                                <span className="w-10 text-right text-error">{s ? Math.round(s.l_pct) : ""}</span>
+                                <span className="w-16 text-right text-on-surface-variant">{s?.last_played?.slice(0, 4) ?? ""}</span>
+                                <span className="flex-1 min-w-0 truncate text-left pl-2 text-on-surface-variant">{i === 0 ? "main" : "alternative"}</span>
+                              </button>
+                            );
+                          })}
+                          <div className="px-2 mt-3 mb-1 text-label-sm text-on-surface-variant select-none">Database</div>
+                        </>
+                      )}
+                      {refMoves.length === 0 && <div className="px-2 py-1 text-on-surface-variant text-body-sm">No games from this position</div>}
+                      {refMoves.length > 0 && <div className="flex items-center text-label-sm text-on-surface-variant px-2 mb-1 select-none">
                         <span className="w-24">Move</span>
                         <span className="w-20 text-right">Games</span>
                         <span className="w-10 text-right">W%</span>
@@ -701,7 +749,7 @@ export default function AnalysisPage({
                         <span className="w-10 text-right">L%</span>
                         <span className="w-16 text-right">Last</span>
                         <span className="flex-1 min-w-0 pl-2" title="The highest-rated players (2500-3400) who played this move. The cap keeps engines out.">Played by</span>
-                      </div>
+                      </div>}
                       {refMoves.map((s) => (
                         <button
                           key={s.mv}

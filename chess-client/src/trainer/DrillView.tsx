@@ -53,7 +53,7 @@ interface LineRec { moves: PNode[]; missed: number[] }
 type Tab = "line" | "tree" | "comments" | "engine" | "reference" | "session";
 const TABS: { id: Tab; label: string }[] = [
   { id: "line", label: "Line" }, { id: "tree", label: "Tree" }, { id: "comments", label: "Comments" }, { id: "engine", label: "Engine" },
-  { id: "reference", label: "Reference" }, { id: "session", label: "Session" },
+  { id: "reference", label: "Moves" }, { id: "session", label: "Session" },
 ];
 const TAB_KEY = "lpdoDrillTab";
 const readTab = (): Tab => { try { const v = localStorage.getItem(TAB_KEY); return TABS.some((t) => t.id === v) ? (v as Tab) : "line"; } catch { return "line"; } };
@@ -659,7 +659,7 @@ export default function DrillView({ chapter, store, onClose }: Props) {
             )}
             {status && <div className={`text-title-sm ${phase === "missed" ? "text-error" : phase === "show" ? "text-primary" : ""}`}>{status}</div>}
             {/* A new move: the book's, and how it stands among the moves
-                played here (the figures in Reference). */}
+                played here (the figures in Moves). */}
             {phase === "show" && target && (
               <div className="text-body-sm">The book plays {describeBookMove(target, statsHere())}</div>
             )}
