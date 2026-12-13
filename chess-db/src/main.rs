@@ -14,6 +14,7 @@ mod auth;
 mod cloud_eval;
 mod db;
 mod dedup;
+mod drill;
 mod engine;
 mod fide;
 mod importer;

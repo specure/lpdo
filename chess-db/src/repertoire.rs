@@ -37,6 +37,9 @@ pub struct Book {
     /// Off: the whole book is out of the active repertoire, whatever its
     /// chapters' own switches say.
     pub active: bool,
+    /// The chapter the daily review takes new moves from (drill.rs); none
+    /// when not chosen.
+    pub learning_chapter_id: Option<i64>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -97,6 +100,8 @@ pub struct BookPatch {
     pub url: Option<Option<String>>,
     pub ord: Option<i64>,
     pub active: Option<bool>,
+    /// The chapter to learn new moves from; `Some(None)`: none.
+    pub learning_chapter_id: Option<Option<i64>>,
 }
 
 #[derive(Default)]
@@ -163,6 +168,29 @@ pub struct PositionRow {
     /// No move switched off on the way here (the chapter's own switch is
     /// applied on top).
     pub active: bool,
+    /// The move in UCI (castling as the king's move, e1g1) — with the
+    /// position's hash, a drill card's key (drill.rs).
+    pub uci: String,
+    /// For a variation's first move: the row of the move it is an
+    /// alternative to (that move's own, when it is one too). None for the
+    /// rest. See [`main_moves`].
+    pub alt_of: Option<usize>,
+}
+
+/// Which rows are their position's main move in the chapter — the first
+/// move there not switched off, a line's move before its variations' —
+/// as the drill takes them (`linesFrom` in the trainer: one's own moves
+/// after the first are alternatives, never drilled).
+pub fn main_moves(rows: &[PositionRow]) -> Vec<bool> {
+    let root = |mut i: usize| { while let Some(j) = rows[i].alt_of { i = j; } i };
+    let mut taken: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    let mut main = vec![false; rows.len()];
+    // Rows in order: a line's move comes before its variations' first moves.
+    for i in 0..rows.len() {
+        if !rows[i].active { continue; }
+        if taken.insert(root(i)) { main[i] = true; }
+    }
+    main
 }
 
 pub struct Walk {
@@ -183,11 +211,18 @@ struct Frame {
     moves: usize,
     /// The row of the last move, for a `[%rep off]` in its comment.
     last_row: Option<usize>,
+    /// For a variation: the row of the move it is an alternative to — its
+    /// first move's `alt_of`.
+    alt_of: Option<usize>,
+    /// The moves to the position, when the walk keeps paths.
+    sans: Vec<String>,
 }
 
 struct Walker {
     frames: Vec<Frame>,
     rows: Vec<PositionRow>,
+    /// Each row's moves to its position — kept only when asked for.
+    paths: Option<Vec<Vec<String>>>,
     lines: i64,
     lines_off: i64,
     error: Option<String>,
@@ -213,7 +248,7 @@ impl Visitor for Walker {
     fn begin_tags(&mut self) -> ControlFlow<(), ()> { ControlFlow::Continue(()) }
     fn tag(&mut self, _t: &mut (), _name: &[u8], _value: RawTag<'_>) -> ControlFlow<()> { ControlFlow::Continue(()) }
     fn begin_movetext(&mut self, _t: ()) -> ControlFlow<(), ()> {
-        self.frames.push(Frame { pos: Chess::default(), prev: None, ply: 0, off: false, prev_off: false, moves: 0, last_row: None });
+        self.frames.push(Frame { pos: Chess::default(), prev: None, ply: 0, off: false, prev_off: false, moves: 0, last_row: None, alt_of: None, sans: Vec::new() });
         ControlFlow::Continue(())
     }
 
@@ -228,14 +263,20 @@ impl Visitor for Walker {
         };
         let before = f.pos.clone();
         let mover = if f.pos.turn() == Color::White { "white" } else { "black" };
+        let uci = shakmaty::uci::UciMove::from_standard(mv).to_string();
+        let alt_of = if f.moves == 0 { f.alt_of } else { None };
         let canonical = ShakmatySanPlus::from_move_and_play_unchecked(&mut f.pos, mv).to_string();
         let zobrist = before.zobrist_hash::<Zobrist64>(EnPassantMode::Legal).0 as i64;
         let after_zobrist = f.pos.zobrist_hash::<Zobrist64>(EnPassantMode::Legal).0 as i64;
+        if let Some(paths) = self.paths.as_mut() {
+            paths.push(f.sans.clone());
+            f.sans.push(strip_marks(&canonical).to_string());
+        }
         self.rows.push(PositionRow {
             zobrist, ply: f.ply, next_move: canonical, mover, active: !f.off,
             key: position_key(&before), after_zobrist, after_key: position_key(&f.pos),
             after_fen: Fen::from_position(&f.pos, EnPassantMode::Legal).to_string(),
-            ends_line: false,
+            ends_line: false, uci, alt_of,
         });
         f.prev = Some(before);
         f.prev_off = f.off;
@@ -261,8 +302,9 @@ impl Visitor for Walker {
     fn begin_variation(&mut self, _m: &mut ()) -> ControlFlow<(), Skip> {
         let Some(parent) = self.frames.last() else { return ControlFlow::Continue(Skip(true)) };
         let Some(prev) = parent.prev.clone() else { return ControlFlow::Continue(Skip(true)) };
-        let (ply, off) = (parent.ply - 1, parent.prev_off);
-        self.frames.push(Frame { pos: prev, prev: None, ply, off, prev_off: off, moves: 0, last_row: None });
+        let (ply, off, alt_of) = (parent.ply - 1, parent.prev_off, parent.last_row);
+        let sans = parent.sans[..parent.sans.len().saturating_sub(1)].to_vec();
+        self.frames.push(Frame { pos: prev, prev: None, ply, off, prev_off: off, moves: 0, last_row: None, alt_of, sans });
         ControlFlow::Continue(Skip(false))
     }
 
@@ -294,13 +336,28 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
 /// counts. An illegal move is an error: a chapter is kept only when the
 /// engine and the board can follow it.
 pub fn walk(movetext: &str) -> Result<Walk> {
+    Ok(walk_as(movetext, false)?.walk)
+}
+
+/// A walk with each row's moves to its position (`paths[i]` for `rows[i]`).
+pub struct PathWalk {
+    pub walk: Walk,
+    pub paths: Vec<Vec<String>>,
+}
+
+/// [`walk`], keeping each row's path — for showing where a position is.
+pub fn walk_with_paths(movetext: &str) -> Result<PathWalk> {
+    walk_as(movetext, true)
+}
+
+fn walk_as(movetext: &str, paths: bool) -> Result<PathWalk> {
     let text = format!("[Event \"?\"]\n\n{}\n", movetext.trim());
-    let mut w = Walker { frames: Vec::new(), rows: Vec::new(), lines: 0, lines_off: 0, error: None };
+    let mut w = Walker { frames: Vec::new(), rows: Vec::new(), paths: paths.then(Vec::new), lines: 0, lines_off: 0, error: None };
     let mut reader = Reader::new(Cursor::new(text.as_bytes()));
     reader.read_game(&mut w).context("reading the moves")?;
     if let Some(e) = w.error { bail!(e); }
     while !w.frames.is_empty() { w.close_frame(); }
-    Ok(Walk { rows: w.rows, lines: w.lines, lines_off: w.lines_off })
+    Ok(PathWalk { walk: Walk { rows: w.rows, lines: w.lines, lines_off: w.lines_off }, paths: w.paths.unwrap_or_default() })
 }
 
 // ── PGN text ─────────────────────────────────────────────────────────────────
@@ -513,11 +570,11 @@ fn model_pgn(pgn: &str, movetext: &str, result: &str) -> String {
 fn book_row(r: &duckdb::Row<'_>) -> duckdb::Result<Book> {
     Ok(Book {
         id: r.get(0)?, name: r.get(1)?, color: r.get(2)?, author: r.get(3)?, description: r.get(4)?, url: r.get(5)?,
-        ord: r.get(6)?, active: r.get(7)?,
+        ord: r.get(6)?, active: r.get(7)?, learning_chapter_id: r.get(8)?,
     })
 }
 
-const BOOK_COLS: &str = "id, name, color, author, description, url, ord, active";
+const BOOK_COLS: &str = "id, name, color, author, description, url, ord, active, learning_chapter_id";
 
 fn chapter_row(r: &duckdb::Row<'_>) -> duckdb::Result<ChapterSummary> {
     Ok(ChapterSummary {
@@ -621,9 +678,14 @@ pub fn update_book(conn: &Connection, id: i64, patch: BookPatch) -> Result<Book>
     let description = patch.description.clone().unwrap_or(before.description.clone());
     let url = patch.url.clone().unwrap_or(before.url.clone());
     let active = patch.active.unwrap_or(before.active);
+    let learning = patch.learning_chapter_id.unwrap_or(before.learning_chapter_id);
+    if let Some(cid) = learning {
+        let owner: Option<i64> = conn.query_row("SELECT book_id FROM repertoire_chapters WHERE id = ?", duckdb::params![cid], |r| r.get(0)).ok();
+        if owner != Some(id) { bail!("chapter {cid} is not one of this book's"); }
+    }
     conn.execute(
-        "UPDATE repertoire_books SET name = ?, color = ?, author = ?, description = ?, url = ?, active = ? WHERE id = ?",
-        duckdb::params![name, color, author, description, url, active, id],
+        "UPDATE repertoire_books SET name = ?, color = ?, author = ?, description = ?, url = ?, active = ?, learning_chapter_id = ? WHERE id = ?",
+        duckdb::params![name, color, author, description, url, active, learning, id],
     )?;
     if let Some(to) = patch.ord { place_book(conn, Some((id, to)))?; }
     // The chapters' headers carry the book's name, author and colour; their

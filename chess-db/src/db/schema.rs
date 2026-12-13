@@ -234,6 +234,7 @@ pub fn init(conn: &Connection) -> Result<()> {
 
     init_collections(conn)?;
     init_repertoire(conn)?;
+    init_drill(conn)?;
     crate::repertoire::fill_positions_hashes(conn)?;
     init_schedule(conn)?;
 
@@ -599,6 +600,40 @@ fn init_repertoire(conn: &Connection) -> Result<()> {
         -- An overview chapter (an introduction, a quickstarter) set by hand
         -- as one or not; NULL: told by its name.
         ALTER TABLE repertoire_chapters ADD COLUMN IF NOT EXISTS overview BOOLEAN;
+        -- The chapter a book's daily review takes new moves from (drill.rs).
+        ALTER TABLE repertoire_books ADD COLUMN IF NOT EXISTS learning_chapter_id BIGINT;
+        ",
+    )?;
+    Ok(())
+}
+
+/// Drill progress (#327, drill.rs): every answer as an event — kept for
+/// good, so devices drilling apart merge by adding theirs — and each card's
+/// schedule worked out from its events.
+fn init_drill(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS drill_events (
+            id      VARCHAR PRIMARY KEY,  -- the device's own: sent twice, kept once
+            card    VARCHAR NOT NULL,     -- <position hash>:<uci>
+            at_ms   BIGINT NOT NULL,      -- ms since the epoch
+            kind    VARCHAR NOT NULL,     -- shown | right | wrong | import
+            device  VARCHAR,
+            -- An import: the card as it stood.
+            box     BIGINT,
+            due     BIGINT,
+            right_n BIGINT,
+            wrong_n BIGINT,
+            last    BIGINT
+        );
+        CREATE TABLE IF NOT EXISTS drill_cards (
+            card    VARCHAR PRIMARY KEY,
+            box     BIGINT NOT NULL,
+            due     BIGINT NOT NULL,
+            right_n BIGINT NOT NULL,
+            wrong_n BIGINT NOT NULL,
+            last    BIGINT NOT NULL
+        );
         ",
     )?;
     Ok(())

@@ -267,7 +267,11 @@ c4 — 7% of games, scores 55%") and an arrow; you then play it. The lines are
 the most played first, until they take in a share of the games that stay in
 the chapter (**Lines**: 50, 75 — the default — 90 or 100%).
 
-Each of your moves is a card, the same in every chapter it turns up in:
+Only your main moves are asked: where the chapter gives you a second move of
+your own (14.Qxc7 beside the main 14.Rxb4), its line is not drilled — at each
+of your turns there is one move to know.
+
+Each of your moves is a card, the same in every chapter and book it turns up in:
 answered right it comes back later and later (1, 3, 7, 14, 30, then 60 days),
 missed it comes back in the same session. Only what is due is asked: a move you
 know and is not due is played by itself, quickly, so a line starts where there
@@ -277,8 +281,9 @@ A move you have not met yet is **new**: it is shown first — the book's move
 with an arrow, and how it stands among the moves played there (the most
 played or a rare one, a surprise for the opponent, with each move's share and
 score), which you play — and asked a little later in the
-same session, then on the schedule. A day takes in only so many new moves of a
-chapter (**New a day**: 5, 10, 15 — the default — 25 or all); when they are
+same session, then on the schedule. A day takes in only so many new moves,
+across the whole repertoire (**New a day**: 5, 10, 15 — the default — 25 or
+all); when they are
 used up and the session is done, **Learn 15 more today** adds more, and the end
 of the session says how many are left ("71 new left in these lines — about 5
 days at 15 a day"). Moves due again are always asked. **Keep drilling** goes on
@@ -359,11 +364,51 @@ frames shown it caught, and what to change. Or **Save for
 phone…** saves `<book>-<chapter>.lpdo.json`: get the file onto the phone
 (mail, a cloud drive, a cable…) and open it in the trainer with **File**.
 Sending a chapter again replaces it there and keeps what you have learnt. The
-phone keeps its own cards — progress is not synced back to the desktop.
+phone keeps its own cards — progress is not synced with the desktop yet (the
+desktop's is on the server, ready for it).
 
 In the trainer a book's chapters are listed under it, in the book's order;
 **☆** makes a chapter a favourite, and the list can show only the favourites,
 and only White's or Black's books.
+
+## The daily review
+
+On the computer your progress is kept by the server: every answer, whichever
+drill it came from, and from it each move's schedule — one schedule for the
+whole repertoire. (The cards the desktop drill kept before are brought over
+the first time you drill.)
+
+**Review** on a book's row in the chapters' list — with the number of your
+moves due today across the book ("Review · 23") — goes through them:
+chapter after chapter in the book's order, only the chapters with moves due,
+every main line of each and only the moves due in it. A move in several
+chapters is asked once. When a chapter is done, **Next: <chapter> ›** goes on;
+the header says where you are ("Review · chapter 2 of 5"). Each chapter in
+the list shows its moves due today beside its name.
+
+New moves come from one chapter of the book, its **learning chapter**: ⋯ →
+**Learn new moves from this chapter** (marked *learning* in the list; **Stop
+learning new moves here** to have none). It comes last in the review, with
+its new moves up to the day's **New a day** — on its lines as **Lines** and
+**Cut rare ends** set them — and its moves due. Learn one chapter at a time,
+the lines you meet most first.
+
+**Drill** on a chapter works as before — before a game, say — on the same
+schedule: what it asks counts for the review, and its new moves for the day's.
+
+### Where your books disagree
+
+Two books (or two chapters) may give you different moves in the same
+position — authors differ. **≠ 3** on a book's row says in how many
+positions this book's moves of yours differ from another active book's or
+chapter's; it lists them — "White · after 1.c4 e5 2.Nc3 Nf6: 3.Nf3 —
+Classical English · 14 Reverse Maroczy; 3.g3 — Other · 2 …" — each chapter a
+link to its board at that position. In a game you can play one: switch the
+other off in its chapter, and the line below it goes too (the positions after
+it never arise). Left as they are, both count as yours: the drill asks each
+in its own book, says whose move it asks ("Your move — as in Classical
+English"), and takes the other book's move without a miss ("3.g3 is
+“Other”'s move here. This chapter plays another one — try again.").
 
 ## What comes next
 

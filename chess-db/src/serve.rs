@@ -1290,11 +1290,18 @@ struct BookBody {
     url: Option<Option<String>>,
     ord: Option<i64>,
     active: Option<bool>,
+    /// The chapter the daily review takes new moves from; null: none.
+    #[serde(default, deserialize_with = "deserialize_nullable_id")]
+    learning_chapter_id: Option<Option<i64>>,
 }
 
 /// A field that may be absent (None), null (Some(None)) or set (Some(Some)).
 fn deserialize_nullable<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<Option<String>>, D::Error> {
     Option::<String>::deserialize(d).map(Some)
+}
+
+fn deserialize_nullable_id<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<Option<i64>>, D::Error> {
+    Option::<i64>::deserialize(d).map(Some)
 }
 
 async fn repertoire_book_create_handler(State(state): State<AppState>, Json(b): Json<BookBody>) -> ApiResult<crate::repertoire::Book> {
@@ -1308,7 +1315,7 @@ async fn repertoire_book_create_handler(State(state): State<AppState>, Json(b): 
 
 async fn repertoire_book_update_handler(State(state): State<AppState>, AxumPath(id): AxumPath<i64>, Json(b): Json<BookBody>) -> ApiResult<crate::repertoire::Book> {
     state.writer.run(move |conn| {
-        let patch = crate::repertoire::BookPatch { name: b.name, color: b.color, author: b.author, description: b.description, url: b.url, ord: b.ord, active: b.active };
+        let patch = crate::repertoire::BookPatch { name: b.name, color: b.color, author: b.author, description: b.description, url: b.url, ord: b.ord, active: b.active, learning_chapter_id: b.learning_chapter_id };
         crate::repertoire::update_book(conn, id, patch).map(Json).map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))
     }).await
 }
@@ -1608,6 +1615,59 @@ async fn repertoire_chapters_order_handler(State(state): State<AppState>, Json(b
         crate::repertoire::order_chapters(conn, &b.ids).map_err(|e| (StatusCode::BAD_REQUEST, format!("{e:#}")))?;
         Ok(Json(serde_json::json!({ "ordered": b.ids.len() })))
     }).await
+}
+
+// ── Drill progress (#327, drill.rs) ──────────────────────────────────────────
+
+#[derive(Deserialize)]
+struct DrillEventsBody {
+    events: Vec<crate::drill::Event>,
+}
+
+/// Answers from a device: kept (those sent before left out), and the cards
+/// they touch as they now stand.
+async fn drill_record_handler(State(state): State<AppState>, Json(b): Json<DrillEventsBody>) -> ApiResult<std::collections::BTreeMap<String, crate::drill::Card>> {
+    state.writer.run(move |conn| crate::drill::record(conn, &b.events).map(Json).map_err(|e| (StatusCode::BAD_REQUEST, format!("{e:#}")))).await
+}
+
+async fn drill_cards_handler(State(state): State<AppState>) -> ApiResult<std::collections::BTreeMap<String, crate::drill::Card>> {
+    state.reads.run(|conn| crate::drill::cards(conn).map(Json).map_err(db_err)).await
+}
+
+#[derive(Deserialize)]
+struct DrillImportBody {
+    cards: std::collections::BTreeMap<String, crate::drill::Card>,
+    device: Option<String>,
+}
+
+/// A device's cards from before the server kept them, brought in once.
+async fn drill_import_handler(State(state): State<AppState>, Json(b): Json<DrillImportBody>) -> ApiResult<serde_json::Value> {
+    state.writer.run(move |conn| {
+        let n = crate::drill::import(conn, &b.cards, b.device.as_deref()).map_err(|e| (StatusCode::BAD_REQUEST, format!("{e:#}")))?;
+        Ok(Json(serde_json::json!({ "imported": n })))
+    }).await
+}
+
+#[derive(Deserialize)]
+struct DrillTodayQuery {
+    /// When the device's day began (ms): the new moves counted from it.
+    since: Option<i64>,
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+/// What is due in each active book and chapter, and the day's new moves.
+async fn drill_today_handler(State(state): State<AppState>, Query(q): Query<DrillTodayQuery>) -> ApiResult<crate::drill::Today> {
+    let now = now_ms();
+    let since = q.since.unwrap_or(now - 24 * 60 * 60 * 1000);
+    state.reads.run(move |conn| crate::drill::today(conn, now, since).map(Json).map_err(db_err)).await
+}
+
+/// Where one's active books (or chapters) disagree on one's move.
+async fn drill_conflicts_handler(State(state): State<AppState>) -> ApiResult<Vec<crate::drill::Conflict>> {
+    state.reads.run(|conn| crate::drill::conflicts(conn).map(Json).map_err(db_err)).await
 }
 
 async fn repertoire_settings_handler() -> Json<crate::repertoire::RepertoireSettings> {
@@ -3177,6 +3237,11 @@ pub async fn run(
         .route("/repertoire/chapters/order",           post(repertoire_chapters_order_handler))
         .route("/repertoire/pgn",                      get(repertoire_all_pgn_handler))
         .route("/repertoire/settings",                 get(repertoire_settings_handler).put(repertoire_settings_put_handler))
+        .route("/drill/reviews",                       post(drill_record_handler))
+        .route("/drill/cards",                         get(drill_cards_handler))
+        .route("/drill/import",                        post(drill_import_handler))
+        .route("/drill/today",                         get(drill_today_handler))
+        .route("/drill/conflicts",                     get(drill_conflicts_handler))
         .route("/sources",                             get(sources_handler))
         .route("/sources/{key}/enabled",               post(set_source_enabled_handler))
         .route("/accounts",                            get(accounts_handler).post(account_add_handler))
