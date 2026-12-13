@@ -4,7 +4,7 @@
 // every chapter and session it turns up in — on a spaced-repetition
 // schedule: a card missed comes back in the same session, one known comes
 // back later and later. A move never met is new: shown first, then asked;
-// a day takes in only so many new moves of a chapter (`newToday`). See
+// a day takes in only so many new moves, across the repertoire (`newToday`). See
 // docs/design/opening-repertoire.md, "Training: study and drill". Works on
 // the package alone, so the phone shares it.
 
@@ -46,23 +46,51 @@ export const introduce = (now: number): Card => ({ box: 0, due: now, right: 0, w
  *  the day still takes new moves. */
 export const isWork = (card: Card | undefined, now: number, newAllowed: boolean) => (card ? card.due <= now : newAllowed);
 
-/** Where cards are kept: on the desktop the browser's storage, on the phone
- *  its database. */
-export interface CardStore {
-  all(): Promise<Record<string, Card>>;
-  put(key: string, card: Card): Promise<void>;
+/** What happened to a card: a new move shown, or an answer. */
+export type EventKind = "shown" | "right" | "wrong";
+
+/** One event of the drill, as it is kept: on the desktop the server keeps
+ *  every one, and works each card out from its events (chess-db's
+ *  drill.rs, the same rules) — so devices drilling apart merge. `id`: the
+ *  device's own, unique — an event sent twice counts once. */
+export interface DrillEvent { id: string; card: string; at: number; kind: EventKind }
+
+/** A card after an event: a move shown met for the first time is due at
+ *  once (met before, it keeps its card); an answer moves it on or back. */
+export function applyEvent(card: Card | undefined, kind: EventKind, at: number): Card {
+  if (kind === "shown") return card ?? introduce(at);
+  return review(card, kind === "right", at);
 }
 
-/** Cards in the browser's localStorage, under one key. */
+/** An event made now, with an id of its own. */
+export function drillEvent(card: string, kind: EventKind, at = Date.now()): DrillEvent {
+  const id = typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${at.toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+  return { id, card, at, kind };
+}
+
+/** Where cards are kept: on the desktop the server, on the phone its
+ *  database. `record`: an event kept, its card worked out as `applyEvent`
+ *  has it. `newToday`, where the store knows: the new moves met since the
+ *  day began (`since`, ms) — on every device, not only this one. */
+export interface CardStore {
+  all(): Promise<Record<string, Card>>;
+  record(event: DrillEvent): Promise<void>;
+  newToday?(since: number): Promise<number>;
+}
+
+/** Cards in the browser's localStorage, under one key — the desktop's
+ *  before the server kept them (brought to it once, then left as they were). */
 export function localCardStore(key = "lpdoDrillCards"): CardStore {
   const read = (): Record<string, Card> => {
     try { return JSON.parse(localStorage.getItem(key) ?? "{}") ?? {}; } catch { return {}; }
   };
   return {
     all: async () => read(),
-    put: async (k, card) => {
+    record: async (e) => {
       const cards = read();
-      cards[k] = card;
+      cards[e.card] = applyEvent(cards[e.card], e.kind, e.at);
       try { localStorage.setItem(key, JSON.stringify(cards)); } catch { /* full or off: not kept */ }
     },
   };
@@ -257,32 +285,35 @@ export function saveCut(on: boolean): void {
 export const NEW_PER_DAY = 15;
 export const NEW_PER_DAY_CHOICES = [5, 10, 15, 25, 0];
 
-/** Today's new moves of a chapter: how many were met, and how many more the
- *  day was given ("Learn 15 more today"). Kept in this device's storage. */
+/** Today's new moves, across the whole repertoire: how many were met, and
+ *  how many more the day was given ("Learn 15 more today"). Kept in this
+ *  device's storage; where the store knows the day's count from every
+ *  device (`CardStore.newToday`), that is `met`. */
 export interface NewToday { day: string; met: number; extra: number }
 
 const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
-const DAY_KEY = "lpdoDrillNewToday";
+const DAY_KEY = "lpdoDrillNewTodayAll";
 const PER_DAY_KEY = "lpdoDrillNewPerDay";
 
-function readDays(): Record<string, NewToday> {
-  try { return JSON.parse(localStorage.getItem(DAY_KEY) ?? "{}") ?? {}; } catch { return {}; }
+/** When this device's day began, in ms: the day's new moves are counted from it. */
+export function dayStart(): number {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }
 
-export function newToday(chapterId: number): NewToday {
-  const t = readDays()[chapterId];
-  return t && t.day === today() ? t : { day: today(), met: 0, extra: 0 };
+export function newToday(): NewToday {
+  try {
+    const t = JSON.parse(localStorage.getItem(DAY_KEY) ?? "null") as NewToday | null;
+    if (t && t.day === today()) return t;
+  } catch { /* not kept */ }
+  return { day: today(), met: 0, extra: 0 };
 }
 
-export function saveNewToday(chapterId: number, t: NewToday): void {
-  const all = readDays();
-  // Only today's are worth keeping.
-  for (const k of Object.keys(all)) if (all[k].day !== t.day) delete all[k];
-  all[chapterId] = t;
-  try { localStorage.setItem(DAY_KEY, JSON.stringify(all)); } catch { /* not kept */ }
+export function saveNewToday(t: NewToday): void {
+  try { localStorage.setItem(DAY_KEY, JSON.stringify(t)); } catch { /* not kept */ }
 }
 
 export function newPerDay(): number {

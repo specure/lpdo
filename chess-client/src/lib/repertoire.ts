@@ -19,6 +19,9 @@ export interface Book {
   ord: number;
   /** Off: the whole book is out of the active repertoire. */
   active: boolean;
+  /** The chapter the daily review takes new moves from (absent: a server
+   *  from before it). */
+  learning_chapter_id?: number | null;
 }
 
 export interface ChapterSummary {
@@ -81,7 +84,7 @@ export interface ChapterDocument {
 export const listRepertoire = () => apiGet<BookWithChapters[]>("/repertoire");
 export const createBook = (b: { name: string; color: BookColor; author?: string | null; description?: string | null; url?: string | null }) =>
   postJson<Book>("/repertoire/books", b);
-export const updateBook = (id: number, patch: { name?: string; color?: BookColor; author?: string | null; description?: string | null; url?: string | null; ord?: number; active?: boolean }) =>
+export const updateBook = (id: number, patch: { name?: string; color?: BookColor; author?: string | null; description?: string | null; url?: string | null; ord?: number; active?: boolean; learning_chapter_id?: number | null }) =>
   putJson<Book>(`/repertoire/books/${id}`, patch);
 export const deleteBook = (id: number) => apiDelete(`/repertoire/books/${id}`);
 /** `file`: the PGN's file name, without the extension — names the chapters

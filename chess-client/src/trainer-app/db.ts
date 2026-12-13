@@ -6,7 +6,7 @@
 // they stay.
 
 import type { LpdoChapter } from "../trainer/format";
-import type { Card, CardStore } from "../trainer/drill";
+import { applyEvent, type Card, type CardStore } from "../trainer/drill";
 
 const DB = "lpdo-trainer";
 const CHAPTERS = "chapters";
@@ -60,7 +60,10 @@ export const deleteChapter = (c: LpdoChapter) => run(CHAPTERS, "readwrite", (s) 
 
 export const cardStore: CardStore = {
   all: () => entries<Card>(CARDS).then((es) => Object.fromEntries(es)),
-  put: (key, card) => run(CARDS, "readwrite", (s) => s.put(card, key)).then(() => undefined),
+  record: async (e) => {
+    const before = await run<Card | undefined>(CARDS, "readonly", (s) => s.get(e.card));
+    await run(CARDS, "readwrite", (s) => s.put(applyEvent(before, e.kind, e.at), e.card));
+  },
 };
 
 /** The list's settings: the favourite chapters (by id), only those shown,

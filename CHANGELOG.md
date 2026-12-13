@@ -8,6 +8,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **The daily review** — **Review · N** on a book's row goes through the
+  moves of yours due today across the book: chapter after chapter in the
+  book's order, only those with moves due, every main line and only the
+  moves due; a move in several chapters is asked once. Then the book's
+  **learning chapter** (⋯ → **Learn new moves from this chapter**, marked
+  *learning*) with the day's new moves. Each chapter shows its moves due.
+- **Progress on the server** — the desktop drill's answers are kept by the
+  server, every one as an event, and each move's schedule worked out from
+  them: one schedule for the whole repertoire, ready for the phone to sync
+  with. The cards the browser kept before are brought over once. The day's
+  new moves (**New a day**) count across the repertoire, no longer per
+  chapter — on the phone too.
+- **Where your books disagree** — **≠ N** on a book's row lists the
+  positions where its moves of yours differ from another active book's or
+  chapter's, each chapter a link to its board there. Switch one off to
+  decide; left as they are, the drill takes the other book's move without a
+  miss and says whose move it asks.
+
+### Added
 - **The book's moves next to the database's** — where a repertoire chapter
   has more than one move from the position on the board, the tab of the
   database's moves lists them first, under **Book**, in the chapter's order

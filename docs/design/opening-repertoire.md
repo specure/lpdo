@@ -611,6 +611,43 @@ therefore needs a host with a proper certificate — which the public HTTPS
 page above has; serving it from one's own LPDO server would not work on
 the iPhone without extra setup (a trusted certificate, e.g. Tailscale's).
 
+### Progress on the server, and the daily review
+
+The desktop drill's progress is the server's (`chess-db/src/drill.rs`):
+every event — a new move shown, an answer right or wrong — kept for good in
+`drill_events` (`id` the device's own, so an event sent twice counts once),
+and each card's schedule (`drill_cards`) worked out by replaying its events in
+time order with the trainer's rules (`review`, `introduce`, ported and tested
+against the same cases). Devices that drilled apart merge by sending their
+events: a late one replays its card. The cards kept in the browser before are
+brought in once (`/drill/import`, an `import` event carrying the card as it
+stood; a card with history already keeps it). An event the server cannot take
+waits in the browser and goes with the next. The day's new moves are counted
+from the events (cards first met since the device's midnight), across the
+repertoire. Routes: `POST /drill/reviews`, `GET /drill/cards`,
+`POST /drill/import`, `GET /drill/today?since=`, `GET /drill/conflicts`.
+
+**The moves drilled** in a chapter: one's own main moves, not switched off —
+the walk marks a variation's first move as an alternative to the move it
+replaces (`alt_of`), and `main_moves` takes the first move on in each such
+group, as the trainer's `linesFrom` does. A card's key is the position's hash
+(16 hex digits) and the move in UCI, as the package has it.
+
+**The daily review**: per book, the active chapters with moves due, in the
+book's order — every main line (coverage 100%, nothing cut), only the moves due
+(no new ones) — then the book's **learning chapter** (`learning_chapter_id`
+on the book; one per book, set in the chapter's ⋯ menu) with the day's new
+moves on its session's lines, and its moves due. **Drill** on a chapter stays,
+for prep before a game: the same schedule and the same daily limit.
+
+**Where books disagree** (`/drill/conflicts`): positions where one's active
+chapters of one colour — of several books or of one — have different main
+moves of one's own, the shallowest first, each with the path to it. Resolved
+with the existing switch: one's choice kept, the other switched off (the line
+below it goes too — after one's own move the other's positions never arise).
+Left unresolved, both are one's moves: the drill takes the other source's move
+without a miss and asks again, and says whose move it asks.
+
 ### Later: a native app
 
 The same code wrapped with Tauri mobile (F-Droid / Play Store easily; the
@@ -681,6 +718,6 @@ Chapters starting from a set-up position (a PGN `[FEN]` header) — every
 chapter starts from the initial position; importing from Chessable (it has
 no export); ChessBase repertoire files; sharing books between servers other
 than as PGN. For practice: syncing with ChessTempo or any other online
-trainer; accounts or a server of our own for the phone trainer; practice
-results going back from the phone to the desktop before there is a native
-app.
+trainer; accounts or a server of our own for the phone trainer (the phone
+syncs with one's own LPDO server, reached over Tailscale — next, after the
+progress moved to the server).
