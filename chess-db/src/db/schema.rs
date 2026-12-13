@@ -616,7 +616,7 @@ fn init_drill(conn: &Connection) -> Result<()> {
         CREATE TABLE IF NOT EXISTS drill_events (
             id      VARCHAR PRIMARY KEY,  -- the device's own: sent twice, kept once
             card    VARCHAR NOT NULL,     -- <position hash>:<uci>
-            at      BIGINT NOT NULL,      -- ms since the epoch
+            at_ms   BIGINT NOT NULL,      -- ms since the epoch
             kind    VARCHAR NOT NULL,     -- shown | right | wrong | import
             device  VARCHAR,
             -- An import: the card as it stood.

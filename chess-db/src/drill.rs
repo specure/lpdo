@@ -107,7 +107,7 @@ pub fn record(conn: &Connection, events: &[Event]) -> Result<BTreeMap<String, Ca
     for e in events {
         let s = e.state;
         let n = conn.execute(
-            "INSERT INTO drill_events (id, card, at, kind, device, box, due, right_n, wrong_n, last)
+            "INSERT INTO drill_events (id, card, at_ms, kind, device, box, due, right_n, wrong_n, last)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
             duckdb::params![e.id, e.card, e.at, e.kind.as_str(), e.device,
                 s.map(|c| c.level), s.map(|c| c.due), s.map(|c| c.right), s.map(|c| c.wrong), s.map(|c| c.last)],
@@ -124,7 +124,7 @@ pub fn record(conn: &Connection, events: &[Event]) -> Result<BTreeMap<String, Ca
 /// A card worked out again from its events, in time order (ties by id), and
 /// kept in `drill_cards`.
 fn replay(conn: &Connection, key: &str) -> Result<Option<Card>> {
-    let mut st = conn.prepare("SELECT kind, at, box, due, right_n, wrong_n, last FROM drill_events WHERE card = ? ORDER BY at, id")?;
+    let mut st = conn.prepare("SELECT kind, at_ms, box, due, right_n, wrong_n, last FROM drill_events WHERE card = ? ORDER BY at_ms, id")?;
     let rows = st.query_map(duckdb::params![key], |r| {
         let state = match (r.get::<_, Option<i64>>(2)?, r.get::<_, Option<i64>>(3)?, r.get::<_, Option<i64>>(4)?, r.get::<_, Option<i64>>(5)?, r.get::<_, Option<i64>>(6)?) {
             (Some(level), Some(due), Some(right), Some(wrong), Some(last)) => Some(Card { level, due, right, wrong, last }),
@@ -179,7 +179,7 @@ pub fn new_since(conn: &Connection, since: i64) -> Result<i64> {
     Ok(conn.query_row(
         "SELECT COUNT(*) FROM (
              SELECT card FROM drill_events GROUP BY card
-             HAVING MIN(at) >= ? AND NOT BOOL_OR(kind = 'import'))",
+             HAVING MIN(at_ms) >= ? AND NOT BOOL_OR(kind = 'import'))",
         duckdb::params![since], |r| r.get(0),
     )?)
 }
@@ -494,13 +494,21 @@ mod tests {
         let conn = db();
         let (bid, cid) = book(&conn, "English", "white", "1. c4 e5 2. Nc3 Nf6 3. Nf3 *");
         let moves = active_books(&conn).unwrap().remove(0).chapters.remove(0).1;
-        // c4 met and due; Nc3 met, due tomorrow; Nf3 never met.
-        record(&conn, &[ev("1", &moves[0].card, T, Kind::Shown), ev("2", &moves[1].card, T, Kind::Right)]).unwrap();
+        // c4 new today and due; Nc3 met yesterday, answered today, due
+        // tomorrow; Nf3 never met.
+        record(&conn, &[
+            ev("0", &moves[1].card, T - DAY_MS, Kind::Shown),
+            ev("1", &moves[0].card, T, Kind::Shown),
+            ev("2", &moves[1].card, T, Kind::Right),
+        ]).unwrap();
         let t = today(&conn, T + 1, T - 1).unwrap();
         let b = t.books.iter().find(|b| b.book_id == bid).unwrap();
         let c = b.chapters.iter().find(|c| c.chapter_id == cid).unwrap();
         assert_eq!((c.due, c.fresh, c.total, b.due), (1, 1, 3, 1));
+        // c4 met for the first time today, Nc3 yesterday; counted from
+        // after both, none.
         assert_eq!(t.new_today, 1);
+        assert_eq!(today(&conn, T + 1, T + 1).unwrap().new_today, 0);
         // The learning chapter: set, and dropped once it is no longer the book's.
         crate::repertoire::update_book(&conn, bid, crate::repertoire::BookPatch { learning_chapter_id: Some(Some(cid)), ..Default::default() }).unwrap();
         assert_eq!(today(&conn, T, T).unwrap().books[0].learning_chapter_id, Some(cid));
