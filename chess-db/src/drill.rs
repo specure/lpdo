@@ -184,6 +184,35 @@ pub fn new_since(conn: &Connection, since: i64) -> Result<i64> {
     )?)
 }
 
+// ── Settings ─────────────────────────────────────────────────────────────────
+
+/// The drill's settings, one for every device: the share of the games the
+/// session's lines take in, whether their rare ends are cut, and the new
+/// moves a day (0: no limit) — the trainer's defaults until set.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Settings {
+    pub coverage: f64,
+    pub cut: bool,
+    pub new_per_day: i64,
+}
+
+impl Default for Settings {
+    fn default() -> Self { Settings { coverage: 0.8, cut: true, new_per_day: 15 } }
+}
+
+pub fn settings(conn: &Connection) -> Result<Settings> {
+    let body: Option<String> = conn.query_row("SELECT body FROM drill_settings WHERE id = 1", [], |r| r.get(0)).ok();
+    Ok(body.and_then(|b| serde_json::from_str(&b).ok()).unwrap_or_default())
+}
+
+pub fn set_settings(conn: &Connection, s: Settings) -> Result<Settings> {
+    if !(s.coverage > 0.0 && s.coverage <= 1.0) { bail!("coverage is a share of the games, above 0 and at most 1"); }
+    if s.new_per_day < 0 { bail!("new moves a day is 0 (no limit) or more"); }
+    conn.execute("DELETE FROM drill_settings WHERE id = 1", [])?;
+    conn.execute("INSERT INTO drill_settings (id, body) VALUES (1, ?)", duckdb::params![serde_json::to_string(&s)?])?;
+    Ok(s)
+}
+
 // ── The moves the drill asks ─────────────────────────────────────────────────
 
 /// One of one's own moves the drill asks in a chapter: its card, the move,
@@ -487,6 +516,17 @@ mod tests {
         let other = crate::repertoire::list(&conn).unwrap().into_iter().find(|b| b.book.name == "Other").unwrap();
         crate::repertoire::update_book(&conn, other.book.id, crate::repertoire::BookPatch { active: Some(false), ..Default::default() }).unwrap();
         assert!(conflicts(&conn).unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_settings_are_kept_and_checked() {
+        let conn = db();
+        assert_eq!(settings(&conn).unwrap(), Settings::default());
+        let s = Settings { coverage: 0.95, cut: false, new_per_day: 25 };
+        set_settings(&conn, s).unwrap();
+        assert_eq!(settings(&conn).unwrap(), s);
+        assert!(set_settings(&conn, Settings { coverage: 0.0, ..s }).is_err());
+        assert!(set_settings(&conn, Settings { new_per_day: -1, ..s }).is_err());
     }
 
     #[test]

@@ -267,6 +267,7 @@ export function drillCoverage(): number {
 
 export function saveCoverage(c: number): void {
   try { localStorage.setItem(COVERAGE_KEY, String(c)); } catch { /* not kept */ }
+  settingsChanged();
 }
 
 /** Whether the lines' rare ends are cut (`cutRare`), as chosen on this
@@ -277,6 +278,7 @@ export function drillCut(): boolean {
 }
 export function saveCut(on: boolean): void {
   try { localStorage.setItem(CUT_KEY, on ? "1" : "0"); } catch { /* not kept */ }
+  settingsChanged();
 }
 
 // ── New moves a day ──────────────────────────────────────────────────────────
@@ -322,5 +324,31 @@ export function newPerDay(): number {
 
 export function saveNewPerDay(n: number): void {
   try { localStorage.setItem(PER_DAY_KEY, String(n)); } catch { /* not kept */ }
+  settingsChanged();
 }
+
+// ── The settings, shared ─────────────────────────────────────────────────────
+
+/** The drill's settings as the server keeps them, one for every device
+ *  (chess-db's drill.rs `Settings`). */
+export interface DrillSettings { coverage: number; cut: boolean; new_per_day: number }
+
+/** This device's settings, as the drill reads them. */
+export const currentSettings = (): DrillSettings => ({ coverage: drillCoverage(), cut: drillCut(), new_per_day: newPerDay() });
+
+/** The server's settings taken in: written where the drill reads them,
+ *  without telling the server back. A coverage the drill does not offer
+ *  is left as it was. */
+export function applySettings(s: DrillSettings): void {
+  try {
+    if (COVERAGE_CHOICES.includes(s.coverage)) localStorage.setItem(COVERAGE_KEY, String(s.coverage));
+    localStorage.setItem(CUT_KEY, s.cut ? "1" : "0");
+    localStorage.setItem(PER_DAY_KEY, String(s.new_per_day));
+  } catch { /* not kept */ }
+}
+
+let settingsSink: ((s: DrillSettings) => void) | null = null;
+/** Where a change of the settings goes besides this device: the server. */
+export function setSettingsSink(f: ((s: DrillSettings) => void) | null): void { settingsSink = f; }
+function settingsChanged(): void { settingsSink?.(currentSettings()); }
 

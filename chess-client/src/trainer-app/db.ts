@@ -57,6 +57,7 @@ const chapterKey = (c: LpdoChapter) => String(c.chapter.id);
 export const listChapters = () => entries<LpdoChapter>(CHAPTERS).then((es) => es.map(([, c]) => c));
 export const saveChapter = (c: LpdoChapter) => run(CHAPTERS, "readwrite", (s) => s.put(c, chapterKey(c))).then(() => undefined);
 export const deleteChapter = (c: LpdoChapter) => run(CHAPTERS, "readwrite", (s) => s.delete(chapterKey(c))).then(() => undefined);
+export const deleteChapterById = (id: number) => run(CHAPTERS, "readwrite", (s) => s.delete(String(id))).then(() => undefined);
 
 export const cardStore: CardStore = {
   all: () => entries<Card>(CARDS).then((es) => Object.fromEntries(es)),
@@ -74,6 +75,26 @@ export interface Prefs {
   color: "white" | "black" | "both";
 }
 const DEFAULT_PREFS: Prefs = { favourites: [], favouritesOnly: false, color: "both" };
+
+/** The cards replaced by these — the server's, after a sync. In one
+ *  transaction: the drill never sees half of them. */
+export function replaceCards(cards: Record<string, Card>): Promise<void> {
+  return db().then((d) => new Promise<void>((resolve, reject) => {
+    const tx = d.transaction(CARDS, "readwrite");
+    const s = tx.objectStore(CARDS);
+    s.clear();
+    for (const [k, c] of Object.entries(cards)) s.put(c, k);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  }));
+}
+
+/** Other things kept by name, beside the list's settings: the server's
+ *  address and token, what the last sync brought, the answers not yet sent. */
+export const getMeta = <T,>(key: string) => run<T | undefined>(PREFS, "readonly", (s) => s.get(key)).then((v) => v ?? null);
+export const putMeta = (key: string, value: unknown): Promise<void> => value === null
+  ? run(PREFS, "readwrite", (s) => s.delete(key)).then(() => undefined)
+  : run(PREFS, "readwrite", (s) => s.put(value, key)).then(() => undefined);
 
 export const loadPrefs = (): Promise<Prefs> =>
   run<Partial<Prefs> | undefined>(PREFS, "readonly", (s) => s.get("list")).then((p) => ({ ...DEFAULT_PREFS, ...(p ?? {}) }));

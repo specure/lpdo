@@ -363,9 +363,32 @@ test, keeps nothing, and shows how long the reading took, how many of the
 frames shown it caught, and what to change. Or **Save for
 phone…** saves `<book>-<chapter>.lpdo.json`: get the file onto the phone
 (mail, a cloud drive, a cable…) and open it in the trainer with **File**.
-Sending a chapter again replaces it there and keeps what you have learnt. The
-phone keeps its own cards — progress is not synced with the desktop yet (the
-desktop's is on the server, ready for it).
+Sending a chapter again replaces it there and keeps what you have learnt.
+
+**Linked to your server**, the trainer needs neither: your active books'
+chapters come by themselves, and the phone and the computer keep one
+schedule. The phone reaches the server through
+[Tailscale](remote-server.md#https-for-the-phone-trainer-tailscale-serve) —
+an `https://….ts.net` address. **Server** in the trainer takes the address and
+the server's access token (on the server machine:
+`sudo cat /var/lib/lpdo/.chess-db/access-token`), tries them, and keeps them.
+Then the trainer syncs when it opens, after each drill or review, and on
+**Sync**:
+
+- your answers given on the phone go to the server, and the cards — merged
+  with the computer's — come back; the cards the phone kept before go to the
+  server once (where the server has history for a move, that stays);
+- the chapters of your active books come as they now are — a chapter changed
+  on the computer (a variation promoted, a move added) is fetched again; one
+  switched off or deleted leaves the phone; chapters sent by QR code or file
+  stay as they are;
+- the drill's settings (**Lines**, **Cut rare ends**, **New a day**) are one
+  for the phone and the computer;
+- each book has its **Review** here too, with its learning chapter.
+
+Without a connection the trainer drills as before; the answers wait for the
+next sync. Where a book's move changed, the move comes as new, and the drill
+says so: "Changed: the book now plays 14.Qxc7 here — you knew 14.Rxb4."
 
 In the trainer a book's chapters are listed under it, in the book's order;
 **☆** makes a chapter a favourite, and the list can show only the favourites,

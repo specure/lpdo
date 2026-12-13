@@ -1900,17 +1900,18 @@ async fn main() -> Result<()> {
             .or_else(|| std::env::var("LPDO_BIND").ok().filter(|v| !v.is_empty()))
             .unwrap_or_else(|| "127.0.0.1".to_string());
         let addr = format!("{bind}:{port}");
-        let token = if auth::is_loopback_bind(&addr) {
-            None
-        } else {
-            let t = auth::load_or_create(&cli.db)?;
+        // A token always: on this machine alone it guards the requests a
+        // proxy forwards (Tailscale Serve, for the phone trainer), which reach
+        // the server from 127.0.0.1 but come from elsewhere.
+        let t = auth::load_or_create(&cli.db)?;
+        if !auth::is_loopback_bind(&addr) {
             eprintln!(
                 "Listening beyond this machine ({addr}); clients must supply the access token from {}.\n\
                  There is no TLS — use this on a trusted local network only, never exposed to the internet.",
                 auth::token_path(&cli.db).display()
             );
-            Some(t)
-        };
+        }
+        let token = Some(t);
         Some((addr, token))
     } else {
         None

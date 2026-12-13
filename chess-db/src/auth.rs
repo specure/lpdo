@@ -21,8 +21,10 @@
 //!   before it could bind to a LAN address, and they can read the database file
 //!   regardless. The check is in `serve::is_local_caller`, and it reads the
 //!   connection's peer address, never a header.
-//! - Loopback deployments are entirely unaffected: no token file is created and
-//!   no header is required, so existing installs keep working unchanged.
+//! - Loopback deployments: the token file is created too, and required only of
+//!   requests a proxy on the machine forwards (Tailscale Serve, for the phone
+//!   trainer — see `serve::is_proxied`); the machine's own callers need no
+//!   header, so existing installs keep working unchanged.
 //! - NOT a substitute for TLS. Phase 1 is explicitly LAN-scoped; the token
 //!   crosses the wire in the clear and must not be exposed to the internet.
 
