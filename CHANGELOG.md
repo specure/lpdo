@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.1] - 2026-12-14
+
+### Fixed
+- **Release build** — the 0.27.0 build stopped on every platform because two of
+  the client's Tauri packages were a minor version ahead of the app's Rust
+  crates; they are back in step. 0.27.1 ships everything listed under 0.27.0.
+
 ## [0.27.0] - 2026-12-14
 
 ### Added
@@ -1824,7 +1831,8 @@ Initial public release — a cross-platform desktop chess database.
 - Release CI producing Debian/Linux (`.deb`, `.AppImage`) and Windows (NSIS
   `.exe`) builds, with the name-normalisation cache-service key baked in.
 
-[Unreleased]: https://github.com/specure/lpdo/compare/v0.27.0...HEAD
+[Unreleased]: https://github.com/specure/lpdo/compare/v0.27.1...HEAD
+[0.27.1]: https://github.com/specure/lpdo/compare/v0.27.0...v0.27.1
 [0.27.0]: https://github.com/specure/lpdo/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/specure/lpdo/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/specure/lpdo/compare/v0.24.0...v0.25.0
