@@ -43,9 +43,17 @@ updates:
     # calls RestartManager_StartSession, which the nsis_tauri_utils it ships
     # (v0.5.3) lacks, so the NSIS bundle fails (v0.23.0; tauri-apps/tauri#14479).
     # Lift the pin and this ignore once a Tauri release builds the installer.
+    # @tauri-apps/api and plugin-dialog must share major.minor with the Rust
+    # tauri / tauri-plugin-dialog crates, or `tauri build` refuses to run
+    # (v0.27.0: an npm-patch-minor PR took them to 2.13 / 2.9 alone). Bump
+    # their minor by hand together with the crates.
     ignore:
       - dependency-name: "@tauri-apps/cli"
         versions: [">= 2.12.0"]
+      - dependency-name: "@tauri-apps/api"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "@tauri-apps/plugin-dialog"
+        update-types: ["version-update:semver-minor"]
     groups:
       tauri-js:
         patterns:
