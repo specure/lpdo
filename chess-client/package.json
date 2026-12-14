@@ -15,8 +15,8 @@
   },
   "dependencies": {
     "@ngraveio/bc-ur": "^1.1.13",
-    "@tauri-apps/api": "~2.13",
-    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/api": "~2.12",
+    "@tauri-apps/plugin-dialog": "~2.8",
     "@tauri-apps/plugin-opener": "^2",
     "assert": "^2.1.0",
     "buffer": "^6.0.3",
