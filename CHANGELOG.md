@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Phone trainer: books first** — the trainer opens on the books, each with
+  its **Review**; a book opens on its chapters. **★ Favourites** above the
+  books lists the favourite chapters of every book (it replaces the
+  "Favourites only" switch).
+- **Drill: opens at once** — a chapter's drill was set up by replaying every
+  line from the start, the shared openings over and over: seconds on a big
+  chapter on the phone, and the list did it for every chapter whenever it
+  was drawn. Each move is now played once per chapter, and the phone keeps
+  the positions with the chapter, so a drill opens without replaying
+  anything. Cutting the rare ends (**Cut rare ends**) no longer slows down
+  with the chapter's size either.
+
 ## [0.27.1] - 2026-12-14
 
 ### Fixed

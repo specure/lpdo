@@ -390,9 +390,10 @@ Without a connection the trainer drills as before; the answers wait for the
 next sync. Where a book's move changed, the move comes as new, and the drill
 says so: "Changed: the book now plays 14.Qxc7 here — you knew 14.Rxb4."
 
-In the trainer a book's chapters are listed under it, in the book's order;
-**☆** makes a chapter a favourite, and the list can show only the favourites,
-and only White's or Black's books.
+The trainer opens on your books — White's, Black's or both — each with its
+**Review**; tap one for its chapters, in the book's order. **☆** makes a
+chapter a favourite: **★ Favourites**, above the books, lists them from
+every book.
 
 ## The daily review
 

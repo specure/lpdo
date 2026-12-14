@@ -6,7 +6,7 @@
 // they stay.
 
 import type { LpdoChapter } from "../trainer/format";
-import { applyEvent, type Card, type CardStore } from "../trainer/drill";
+import { applyEvent, storePositions, type Card, type CardStore } from "../trainer/drill";
 
 const DB = "lpdo-trainer";
 const CHAPTERS = "chapters";
@@ -55,7 +55,9 @@ function entries<T>(store: string): Promise<[string, T][]> {
 const chapterKey = (c: LpdoChapter) => String(c.chapter.id);
 
 export const listChapters = () => entries<LpdoChapter>(CHAPTERS).then((es) => es.map(([, c]) => c));
-export const saveChapter = (c: LpdoChapter) => run(CHAPTERS, "readwrite", (s) => s.put(c, chapterKey(c))).then(() => undefined);
+/** A chapter kept, with the position before each move on it: the drill
+ *  then opens it without replaying its lines. */
+export const saveChapter = (c: LpdoChapter) => run(CHAPTERS, "readwrite", (s) => s.put(storePositions(c), chapterKey(c))).then(() => undefined);
 export const deleteChapter = (c: LpdoChapter) => run(CHAPTERS, "readwrite", (s) => s.delete(chapterKey(c))).then(() => undefined);
 export const deleteChapterById = (id: number) => run(CHAPTERS, "readwrite", (s) => s.delete(String(id))).then(() => undefined);
 

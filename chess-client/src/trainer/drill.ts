@@ -121,25 +121,71 @@ export interface Drill {
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const fenKey = (fen: string) => fen.split(" ").slice(0, 3).join(" ");
 
+/** Each move of a chapter: the FEN before it and, for one's own moves, its
+ *  card's key. Worked out once per chapter — one walk of the tree, each move
+ *  played once — and kept for as long as the chapter object lives: replaying
+ *  every line from the start took seconds on a big chapter, the shared
+ *  openings played over and over. */
+const positions = new WeakMap<LpdoChapter, Map<PNode, { fen: string; card?: string }>>();
+
+function positionsOf(chapter: LpdoChapter): Map<PNode, { fen: string; card?: string }> {
+  const known = positions.get(chapter);
+  if (known) return known;
+  const out = new Map<PNode, { fen: string; card?: string }>();
+  const color = chapter.book.color;
+  const own = (fen: string) => (fen.split(" ")[1] === "w" ? "white" : "black") === color;
+  // Kept with the chapter (storePositions): read, nothing replayed.
+  const read = (level: PNode[]): boolean => level.every((n) => {
+    if (!n.before) return false;
+    out.set(n, own(n.before) ? { fen: n.before, card: n.card ?? `${fenKey(n.before)}:${n.uci}` } : { fen: n.before });
+    return read(n.children);
+  });
+  if (chapter.tree.length && read(chapter.tree)) {
+    positions.set(chapter, out);
+    return out;
+  }
+  out.clear();
+  const board = new Chess(START_FEN);
+  const walk = (level: PNode[]) => {
+    for (const n of level) {
+      const fen = board.fen();
+      const mover: Side = board.turn() === "w" ? "white" : "black";
+      // The package's key where the server knew the position; else the
+      // position's own — stable either way across sends.
+      out.set(n, mover === color ? { fen, card: n.card ?? `${fenKey(fen)}:${n.uci}` } : { fen });
+      try { board.move(n.san); } catch { continue; } // the chapter's moves are legal
+      walk(n.children);
+      board.undo();
+    }
+  };
+  walk(chapter.tree);
+  positions.set(chapter, out);
+  return out;
+}
+
+/** The chapter with the position before each move kept on it (`before`),
+ *  for the drill to open it without replaying it: the phone does this when
+ *  it saves a chapter. */
+export function storePositions(chapter: LpdoChapter): LpdoChapter {
+  for (const [n, p] of positionsOf(chapter)) n.before = p.fen;
+  return chapter;
+}
+
 export function buildDrill(chapter: LpdoChapter, coverage: number, cut = false): Drill {
   const session = chooseLines(chapter, { coverage }, undefined, cut);
   const color = chapter.book.color;
+  const at = positionsOf(chapter);
   const inSession = new Set<PNode>();
   const fenBefore = new Map<PNode, string>();
   const cardOf = new Map<PNode, string>();
   for (const line of session.lines) {
-    const board = new Chess(START_FEN);
     for (const n of line.path) {
-      if (!fenBefore.has(n)) {
-        const fen = board.fen();
-        fenBefore.set(n, fen);
-        const mover: Side = board.turn() === "w" ? "white" : "black";
-        // The package's key where the server knew the position; else the
-        // position's own — stable either way across sends.
-        if (mover === color) cardOf.set(n, n.card ?? `${fenKey(fen)}:${n.uci}`);
-      }
+      if (inSession.has(n)) continue;
       inSession.add(n);
-      try { board.move(n.san); } catch { break; }
+      const p = at.get(n);
+      if (!p) break;
+      fenBefore.set(n, p.fen);
+      if (p.card) cardOf.set(n, p.card);
     }
   }
   return { chapter, color, session, inSession, fenBefore, cardOf, startFen: START_FEN };
