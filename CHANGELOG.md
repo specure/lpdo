@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-14
+
 ### Added
 - **The phone trainer synced with your server** — **Server** in the trainer
   takes your server's Tailscale address (`https://….ts.net`, Tailscale Serve)
@@ -1822,7 +1824,8 @@ Initial public release — a cross-platform desktop chess database.
 - Release CI producing Debian/Linux (`.deb`, `.AppImage`) and Windows (NSIS
   `.exe`) builds, with the name-normalisation cache-service key baked in.
 
-[Unreleased]: https://github.com/specure/lpdo/compare/v0.26.0...HEAD
+[Unreleased]: https://github.com/specure/lpdo/compare/v0.27.0...HEAD
+[0.27.0]: https://github.com/specure/lpdo/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/specure/lpdo/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/specure/lpdo/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/specure/lpdo/compare/v0.23.0...v0.24.0
