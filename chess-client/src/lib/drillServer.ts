@@ -5,8 +5,8 @@
 // the server could not take waits in this browser's storage and goes with
 // the next one.
 
-import { apiGet, postJson } from "../api";
-import { localCardStore, type Card, type CardStore, type DrillEvent } from "../trainer/drill";
+import { apiGet, postJson, putJson } from "../api";
+import { applySettings, localCardStore, setSettingsSink, type Card, type CardStore, type DrillEvent, type DrillSettings } from "../trainer/drill";
 
 /** Today's work, as the server counts it: by active book and chapter. */
 export interface ChapterToday { chapter_id: number; name: string; due: number; fresh: number; total: number }
@@ -57,12 +57,20 @@ async function importOnce(): Promise<void> {
   try { localStorage.setItem(IMPORTED_KEY, new Date().toISOString()); } catch { /* asked again next time; the server ignores a card it has */ }
 }
 
+/** The drill's settings: the server's taken in, and a change here sent to
+ *  it — one set for the desktop and the phone. */
+export async function shareSettings(): Promise<void> {
+  try { applySettings(await apiGet<DrillSettings>("/drill/settings")); } catch { /* an older server: this device's own */ }
+  setSettingsSink((s) => { void putJson("/drill/settings", s).catch(() => {}); });
+}
+
 /** The cards on the server — the desktop drill's store. */
 export function serverCardStore(): CardStore {
   return {
     all: async () => {
       await importOnce();
       await send([]);
+      await shareSettings();
       return apiGet<Record<string, Card>>("/drill/cards");
     },
     record: (e) => send([e]),

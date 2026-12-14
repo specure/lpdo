@@ -1665,6 +1665,14 @@ async fn drill_today_handler(State(state): State<AppState>, Query(q): Query<Dril
     state.reads.run(move |conn| crate::drill::today(conn, now, since).map(Json).map_err(db_err)).await
 }
 
+async fn drill_settings_handler(State(state): State<AppState>) -> ApiResult<crate::drill::Settings> {
+    state.reads.run(|conn| crate::drill::settings(conn).map(Json).map_err(db_err)).await
+}
+
+async fn drill_settings_put_handler(State(state): State<AppState>, Json(b): Json<crate::drill::Settings>) -> ApiResult<crate::drill::Settings> {
+    state.writer.run(move |conn| crate::drill::set_settings(conn, b).map(Json).map_err(|e| (StatusCode::BAD_REQUEST, format!("{e:#}")))).await
+}
+
 /// Where one's active books (or chapters) disagree on one's move.
 async fn drill_conflicts_handler(State(state): State<AppState>) -> ApiResult<Vec<crate::drill::Conflict>> {
     state.reads.run(|conn| crate::drill::conflicts(conn).map(Json).map_err(db_err)).await
@@ -3242,6 +3250,7 @@ pub async fn run(
         .route("/drill/import",                        post(drill_import_handler))
         .route("/drill/today",                         get(drill_today_handler))
         .route("/drill/conflicts",                     get(drill_conflicts_handler))
+        .route("/drill/settings",                      get(drill_settings_handler).put(drill_settings_put_handler))
         .route("/sources",                             get(sources_handler))
         .route("/sources/{key}/enabled",               post(set_source_enabled_handler))
         .route("/accounts",                            get(accounts_handler).post(account_add_handler))
@@ -3309,8 +3318,9 @@ pub async fn run(
 
     // Reaching beyond loopback requires a token (#247): the API has no auth and
     // several endpoints are destructive (purge, setup reset, delete), so a bare
-    // LAN bind would hand the database to the whole network. `serve()` refuses
-    // to start otherwise, so this pairing can't be bypassed by configuration.
+    // LAN bind would hand the database to the whole network. On loopback too,
+    // for what a proxy on this machine forwards (Tailscale Serve: the phone
+    // trainer's sync).
     let app = match token {
         Some(t) => app.layer(axum::middleware::from_fn_with_state(
             std::sync::Arc::new(t),
@@ -3343,6 +3353,17 @@ fn is_local_caller(req: &axum::extract::Request) -> bool {
     req.extensions()
         .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
         .is_some_and(|info| info.0.ip().is_loopback())
+        && !is_proxied(req)
+}
+
+/// A request a proxy on this machine forwarded — Tailscale Serve (its
+/// `Tailscale-User-Login`), or any proxy setting `X-Forwarded-For` or
+/// `Forwarded` — comes from elsewhere, whatever its connection says. These
+/// headers only ever add the token requirement, never lift it, so forging
+/// them gains nothing.
+fn is_proxied(req: &axum::extract::Request) -> bool {
+    let h = req.headers();
+    ["tailscale-user-login", "x-forwarded-for", "forwarded"].iter().any(|k| h.contains_key(*k))
 }
 
 /// Reject requests without the shared token. `/status` stays open so a client
@@ -3353,11 +3374,11 @@ fn is_local_caller(req: &axum::extract::Request) -> bool {
 /// the API had before it could bind beyond loopback: the OS confines them to
 /// the machine, and anyone with an account on it can read the database file
 /// anyway. The consequence is that on a multi-user machine any local account
-/// can reach the destructive endpoints, and that a reverse proxy in front of
-/// the server makes every request look local — put the token requirement back
-/// in front of it (or bind the proxy's upstream elsewhere) if you run one.
-/// The address comes from the connection, never from a header, so it cannot be
-/// forged by a remote caller.
+/// can reach the destructive endpoints. A request a proxy forwarded
+/// (Tailscale Serve, or a proxy setting `X-Forwarded-For`) is no local
+/// caller's: it needs the token too (`is_proxied`). The address comes from the
+/// connection, never from a header, so it cannot be forged by a remote caller;
+/// the proxy's headers only add the requirement.
 async fn require_token(
     axum::extract::State(expected): axum::extract::State<std::sync::Arc<String>>,
     req: axum::extract::Request,
@@ -3423,6 +3444,15 @@ mod token_tests {
         assert!(is_local_caller(&req(Some("127.0.0.1:53122"))));
         assert!(is_local_caller(&req(Some("127.0.0.53:9000"))));
         assert!(is_local_caller(&req(Some("[::1]:53122"))));
+    }
+
+    #[test]
+    fn what_a_proxy_forwards_is_no_local_callers() {
+        for header in ["tailscale-user-login", "x-forwarded-for", "forwarded"] {
+            let mut r = req(Some("127.0.0.1:53122"));
+            r.headers_mut().insert(header, "someone".parse().unwrap());
+            assert!(!is_local_caller(&r), "{header}");
+        }
     }
 
     #[test]

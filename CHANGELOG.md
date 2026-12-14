@@ -8,6 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **The phone trainer synced with your server** — **Server** in the trainer
+  takes your server's Tailscale address (`https://….ts.net`, Tailscale Serve)
+  and its access token. Then the trainer syncs when it opens, after each
+  drill and on **Sync**: answers given on the phone go to the server and the
+  merged cards come back, the active books' chapters come as they now are (a
+  chapter changed on the computer is fetched again, one switched off leaves),
+  and the drill's settings are one for both. Each book has its **Review** on
+  the phone too. Offline, it drills as before. See
+  docs/remote-server.md, *HTTPS for the phone trainer*.
+- **A changed move said so** — where a book's move changed (a variation
+  promoted), the drill shows the new move with "Changed: the book now plays
+  14.Qxc7 here — you knew 14.Rxb4."
 - **The daily review** — **Review · N** on a book's row goes through the
   moves of yours due today across the book: chapter after chapter in the
   book's order, only those with moves due, every main line and only the
@@ -25,8 +37,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   chapter's, each chapter a link to its board there. Switch one off to
   decide; left as they are, the drill takes the other book's move without a
   miss and says whose move it asks.
-
-### Added
 - **The book's moves next to the database's** — where a repertoire chapter
   has more than one move from the position on the board, the tab of the
   database's moves lists them first, under **Book**, in the chapter's order
@@ -43,6 +53,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   move just played.
 
 ### Changed
+- **The access token for what a proxy forwards** — the server keeps an access
+  token even bound to 127.0.0.1, and a request a proxy forwarded (Tailscale
+  Serve's `Tailscale-User-Login`, `X-Forwarded-For`, `Forwarded`) needs it, as
+  one from the network does. The machine's own callers still need none.
 - **The drill asks only one's main moves** — a line through one of one's own
   alternatives (a second move of one's own at a branch, such as 14.Qxc7
   next to the main 14.Rxb4) is no longer drilled, at 100% coverage either:

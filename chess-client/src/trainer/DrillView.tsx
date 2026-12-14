@@ -20,6 +20,7 @@
 // Shared by the desktop (the Repertoire page) and the phone trainer.
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Chess } from "chess.js";
 import { bareSan, hasComments, type Eval, type LpdoChapter, type PNode } from "./format";
 import {
   COVERAGE_CHOICES, NEW_PER_DAY_CHOICES, applyEvent, buildDrill, cardCounts, dayStart, describeBookMove, drillCoverage, drillCut, drillEvent, fenAfter, lineOver,
@@ -206,7 +207,14 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
 
   const [loadError, setLoadError] = useState<string | null>(null);
   useEffect(() => {
-    void store.all().then(setCards, (e) => setLoadError(String(e)));
+    void store.all().then((cs) => {
+      // The store may have brought the settings shared with the other
+      // devices: the drill as they set it.
+      setCoverage(drillCoverage());
+      setCut(drillCut());
+      setPerDay(newPerDay());
+      setCards(cs);
+    }, (e) => setLoadError(String(e)));
     // The day's new moves as the store counts them — on every device.
     void store.newToday?.(dayStart()).then((met) => setToday((t) => { const n = { ...t, met }; saveNewToday(n); return n; }), () => {});
   }, [store]);
@@ -503,6 +511,20 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
   }
 
   const counts = cards ? cardCounts(drill, cards, Date.now()) : null;
+  /** A new move where one has learnt another of one's own before, in the
+   *  same position — the book's move changed: that move, in SAN. */
+  const knewInstead = useMemo(() => {
+    if (phase !== "show" || !target || !cards) return null;
+    const key = drill.cardOf.get(target);
+    if (!key || key.indexOf(":") < 0) return null;
+    const pos = key.slice(0, key.indexOf(":") + 1);
+    const other = Object.entries(cards).find(([k, c]) => k !== key && k.startsWith(pos) && c.right + c.wrong > 0);
+    if (!other) return null;
+    const uci = other[0].slice(pos.length);
+    try {
+      return new Chess(fenAfter(drill, path)).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san;
+    } catch { return null; }
+  }, [phase, target, cards, drill, path]);
   const fen = fenAfter(drill, path);
   const promotions = Object.fromEntries((replaying ? replaying.slice(path.length, path.length + 1) : nextMoves(drill, path)).filter((n) => n.uci.length === 5).map((n) => [n.uci.slice(0, 4), n.uci[4]]));
   const s = drill.session;
@@ -704,6 +726,11 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
                 played here (the figures in Moves). */}
             {phase === "show" && target && (
               <div className="text-body-sm">The book plays {describeBookMove(target, statsHere())}</div>
+            )}
+            {/* The book's move here changed (a variation promoted): the one
+                known before is the habit to unlearn. */}
+            {phase === "show" && knewInstead && (
+              <div className="text-body-sm text-tertiary">Changed: the book now plays {target!.san} here — you knew {knewInstead}.</div>
             )}
             {phase !== "show" && note && (
               <div className={`text-body-sm ${note.tone === "bad" ? "text-on-surface" : note.tone === "good" ? "text-success" : "text-on-surface-variant"}`}>{note.text}</div>

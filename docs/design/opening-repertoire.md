@@ -648,6 +648,32 @@ below it goes too — after one's own move the other's positions never arise).
 Left unresolved, both are one's moves: the drill takes the other source's move
 without a miss and asks again, and says whose move it asks.
 
+### The phone synced
+
+The phone trainer links to one's own server (`trainer-app/sync.ts`): an
+`https://….ts.net` address — Tailscale Serve in front of the server, the only
+way a page served over HTTPS reaches it from an iPhone — and the access token.
+Offline-first: answers are applied to the phone's cards at once and kept in a
+queue; a sync (on opening, after a drill or review, by hand) sends the queue,
+takes the merged cards back (the queue still unsent replayed on top), takes
+the shared settings (`/drill/settings`), and fetches the active books'
+chapters whose `updated_at|analysed_at` changed, building their packages on
+the phone with the desktop's `buildPackage`. Chapters the sync brought leave
+when they leave the active repertoire; those sent by QR code or file stay.
+The phone's cards from before go once through `/drill/import`. The review
+runs on the phone from its own cards (`trainer/ReviewRun.tsx`, shared with
+the desktop), each book's learning chapter and the books' disagreements as
+the last sync brought them.
+
+On the server, a request a proxy forwarded (`Tailscale-User-Login`,
+`X-Forwarded-For`, `Forwarded`) is no local caller's: it needs the token, and
+the server keeps one even bound to 127.0.0.1. The headers only add the
+requirement, so forging them gains nothing.
+
+A move whose book move changed — one's history is with another move in the
+same position — comes as new, with "Changed: the book now plays … — you
+knew …".
+
 ### Later: a native app
 
 The same code wrapped with Tauri mobile (F-Droid / Play Store easily; the
@@ -718,6 +744,5 @@ Chapters starting from a set-up position (a PGN `[FEN]` header) — every
 chapter starts from the initial position; importing from Chessable (it has
 no export); ChessBase repertoire files; sharing books between servers other
 than as PGN. For practice: syncing with ChessTempo or any other online
-trainer; accounts or a server of our own for the phone trainer (the phone
-syncs with one's own LPDO server, reached over Tailscale — next, after the
-progress moved to the server).
+trainer; accounts or a server of our own for the phone trainer (it syncs with
+one's own LPDO server, reached over Tailscale).

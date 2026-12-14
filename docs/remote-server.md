@@ -45,9 +45,11 @@ that machine can read the database file anyway. Two consequences worth knowing:
 - On a machine other people log in to, any of those accounts can reach the
   destructive endpoints. Treat a shared machine's local accounts as trusted, or
   don't run the server there.
-- Behind a reverse proxy the upstream request comes *from* the proxy, so every
-  request looks local. Have the proxy check the token itself, or authenticate in
-  front of it.
+- Behind a reverse proxy the upstream request comes *from* the proxy. A request
+  carrying the proxy's headers (`X-Forwarded-For`, `Forwarded`, Tailscale's
+  `Tailscale-User-Login`) needs the token; a proxy that sets none of them makes
+  its requests look local — have it set `X-Forwarded-For`, or check the token
+  itself.
 
 ## Setting up the server
 
@@ -288,6 +290,29 @@ reaches the tailnet exactly as it would at home, still encrypted.
 
 For a plain **WireGuard** setup without Tailscale's account layer, the same
 applies: put both machines in the tunnel and use the tunnel addresses.
+
+### HTTPS for the phone trainer (Tailscale Serve)
+
+The phone trainer is a web page served over HTTPS, so it may only call an
+HTTPS address, and Safari on the iPhone accepts no self-signed certificate.
+Tailscale Serve gives the server one, reachable only on your tailnet; the
+server itself stays on `127.0.0.1`:
+
+1. On the server machine: install Tailscale (`curl -fsSL https://tailscale.com/install.sh | sh`,
+   `sudo tailscale up`), and in the admin console (DNS) turn on **MagicDNS** and
+   **HTTPS Certificates**.
+2. `sudo tailscale serve --bg http://127.0.0.1:7777` — `tailscale serve status`
+   shows the address, `https://<machine>.<tailnet>.ts.net`.
+3. On the iPhone: the Tailscale app, signed into the same account; Safari on
+   `https://<machine>.<tailnet>.ts.net/status` shows the server's status.
+4. In the trainer, **Server**: that address and the access token.
+
+What Tailscale Serve forwards reaches the server from `127.0.0.1`, but comes
+from elsewhere: a request carrying a proxy's headers (`Tailscale-User-Login`,
+`X-Forwarded-For`, `Forwarded`) needs the access token like any from the
+network, whatever the server is bound to — the server keeps a token for it
+even on `127.0.0.1`. Don't use Tailscale **Funnel**: it puts the address on
+the internet.
 
 ### SSH tunnel (no LAN mode needed at all)
 

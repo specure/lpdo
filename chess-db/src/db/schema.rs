@@ -626,6 +626,11 @@ fn init_drill(conn: &Connection) -> Result<()> {
             wrong_n BIGINT,
             last    BIGINT
         );
+        -- The drill's settings, one row: JSON (drill.rs `Settings`).
+        CREATE TABLE IF NOT EXISTS drill_settings (
+            id      INTEGER PRIMARY KEY,
+            body    VARCHAR NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS drill_cards (
             card    VARCHAR PRIMARY KEY,
             box     BIGINT NOT NULL,
