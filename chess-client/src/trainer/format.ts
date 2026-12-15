@@ -65,6 +65,10 @@ export interface PNode {
   engine?: { eval: Eval; depth: number; name: string };
   /** One's own games through the position after the move. */
   mine?: Mine;
+  /** The position before the move (FEN): worked out on the phone when the
+   *  chapter is saved there, so the drill opens without replaying it. Not
+   *  in what the desktop sends. */
+  before?: string;
   /** The moves from the position after this one, in the chapter's order —
    *  the first is the main line. */
   children: PNode[];

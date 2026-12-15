@@ -162,19 +162,56 @@ export function cutRare(lines: Line[], use: Map<PNode, number>, color: Side, kee
   let left = total;
   let cut = 0;
   const keptChildren = (n: PNode) => n.children.filter((c) => kept.has(c));
-  for (;;) {
-    // One's moves at the ends: nothing of one's own kept below them.
-    const ends = [...kept].filter((n) => own(n) && keptChildren(n).every((c) => keptChildren(c).length === 0));
-    if (!ends.length) break;
-    ends.sort((a, b) => value(a) - value(b) || depth.get(b)! - depth.get(a)!);
-    const n = ends[0];
+  // One's moves at the ends: nothing of one's own kept below them — the
+  // least used first, then the deepest, then in the lines' order. A move
+  // stays an end until cut, and a cut makes at most one new end (one's move
+  // two above it), so they are kept in a heap, not looked for again each
+  // time: that was quadratic, seconds on a big chapter.
+  const order = new Map([...kept].map((n, i) => [n, i]));
+  const before = (a: PNode, b: PNode) =>
+    value(a) - value(b) || depth.get(b)! - depth.get(a)! || order.get(a)! - order.get(b)!;
+  const isEnd = (n: PNode) => own(n) && keptChildren(n).every((c) => keptChildren(c).length === 0);
+  const heap: PNode[] = [];
+  const push = (n: PNode) => {
+    heap.push(n);
+    for (let i = heap.length - 1; i > 0;) {
+      const up = (i - 1) >> 1;
+      if (before(heap[up], heap[i]) <= 0) break;
+      [heap[up], heap[i]] = [heap[i], heap[up]];
+      i = up;
+    }
+  };
+  const pop = () => {
+    const top = heap[0], last = heap.pop()!;
+    if (heap.length) {
+      heap[0] = last;
+      for (let i = 0; ;) {
+        const l = 2 * i + 1, r = l + 1;
+        let m = i;
+        if (l < heap.length && before(heap[l], heap[m]) < 0) m = l;
+        if (r < heap.length && before(heap[r], heap[m]) < 0) m = r;
+        if (m === i) break;
+        [heap[m], heap[i]] = [heap[i], heap[m]];
+        i = m;
+      }
+    }
+    return top;
+  };
+  for (const n of kept) if (isEnd(n)) push(n);
+  while (heap.length) {
+    const n = heap[0];
     if (left - value(n) < keep * total - 1e-9) break;
+    pop();
     left -= value(n);
     cut++;
     for (const c of keptChildren(n)) kept.delete(c);
     kept.delete(n);
     const p = parent.get(n);
-    if (p && keptChildren(p).length === 0) kept.delete(p);
+    if (p && keptChildren(p).length === 0) {
+      kept.delete(p);
+      const g = parent.get(p);
+      if (g && kept.has(g) && isEnd(g)) push(g);
+    }
   }
   if (!cut) return { lines, cut };
   // Each line to where it is still kept; lines cut to the same end merged,

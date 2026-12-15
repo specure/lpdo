@@ -47,6 +47,10 @@ function byBook(chapters: LpdoChapter[]) {
   return [...groups.values()];
 }
 
+const bookKey = (book: string, color: string) => `${book}\u0000${color}`;
+const FAVOURITES = "\u0000favourites";
+const asColor = (color: string) => (color === "white" ? "White" : "Black");
+
 /** On an iPhone, not opened from the home screen: its storage may be cleared. */
 const notInstalled = () =>
   /iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator as Navigator & { standalone?: boolean }).standalone
@@ -63,6 +67,9 @@ export default function TrainerApp() {
   const [syncState, setSyncState] = useState<SyncState | null>(null);
   const [syncing, setSyncing] = useState<string | null>(null);
   const [serverOpen, setServerOpen] = useState(false);
+  // The book open in the list (its key; FAVOURITES for the favourites), or
+  // none: the books.
+  const [openBook, setOpenBook] = useState<string | null>(null);
   const [note, setNote] = useState<{ text: string; error?: boolean } | null>(null);
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const changePrefs = (patch: Partial<Prefs>) => setPrefs((p) => {
@@ -82,6 +89,8 @@ export default function TrainerApp() {
     cs.sort((a, b) => Number(a.book.color === "black") - Number(b.book.color === "black") || a.book.name.localeCompare(b.book.name) || inBook(a, b));
     setChapters(cs);
     setCards(cards);
+    // Kept before the positions were: kept again with them, once.
+    for (const c of cs) if (c.tree.length && !c.tree[0].before) void saveChapter(c).catch(() => {});
   };
   /** A sync with the server, when linked: answers out, cards and chapters in. */
   const runSync = async (l: Link | null = link) => {
@@ -146,31 +155,42 @@ export default function TrainerApp() {
     await load();
   }
 
-  const now = Date.now();
   const coverage = drillCoverage();
   const cut = drillCut();
   const conflicts = useMemo(() => (syncState ? conflictMap(syncState) : undefined), [syncState]);
+  // Each chapter's figures, worked out once per load (not on every render —
+  // a sync renders at each step): its drill's moves due, new and in all, and
+  // the cards on all its main lines, for the review.
+  const figures = useMemo(() => {
+    const out = new Map<number, { n: ReturnType<typeof cardCounts>; all: Set<string> }>();
+    const now = Date.now();
+    for (const c of chapters ?? []) {
+      out.set(c.chapter.id, { n: cardCounts(buildDrill(c, coverage, cut), cards, now), all: new Set(buildDrill(c, 1, false).cardOf.values()) });
+    }
+    return out;
+  }, [chapters, cards, coverage, cut]);
   // Each book's review: its moves due today (each card once, every main line)
   // and its steps — the chapters with moves due, then the learning chapter.
   const reviews = useMemo(() => {
     const out = new Map<string, { due: number; steps: ReviewStep[]; learning: boolean }>();
     if (!chapters) return out;
+    const now = Date.now();
     const t = newToday(), perDay = newPerDay();
     const newLeft = perDay === 0 || t.met < perDay + t.extra;
     for (const { book, color, chapters: cs } of byBook(chapters)) {
       const learningId = syncState?.books.find((b) => b.name === book && b.color === color)?.learning_chapter_id ?? null;
       const dueKeys = new Set<string>();
       const rows = cs.map((c) => {
-        const keys = new Set(buildDrill(c, 1, false).cardOf.values());
+        const f = figures.get(c.chapter.id);
         let due = 0;
-        for (const k of keys) if (cards[k] && cards[k].due <= now) { due++; dueKeys.add(k); }
-        const fresh = c.chapter.id === learningId ? cardCounts(buildDrill(c, coverage, cut), cards, now).fresh : 0;
+        for (const k of f?.all ?? []) if (cards[k] && cards[k].due <= now) { due++; dueKeys.add(k); }
+        const fresh = c.chapter.id === learningId ? f?.n.fresh ?? 0 : 0;
         return { id: c.chapter.id, name: c.name, due, fresh };
       });
       out.set(`${book}\u0000${color}`, { due: dueKeys.size, steps: reviewSteps(rows, learningId, newLeft), learning: learningId != null });
     }
     return out;
-  }, [chapters, cards, syncState, coverage, cut]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [chapters, cards, syncState, figures]);
   const store = link ? syncingCardStore : cardStore;
   const backToList = () => { setDrilling(null); setReviewing(null); void load(); void runSync(); };
 
@@ -199,11 +219,53 @@ export default function TrainerApp() {
     );
   }
   const favourites = new Set(prefs?.favourites ?? []);
-  // The list as the settings show it: one colour's books, the favourites.
-  const shown = (chapters ?? []).filter((c) =>
-    (!prefs || prefs.color === "both" || c.book.color === prefs.color) && (!prefs?.favouritesOnly || favourites.has(c.chapter.id)));
-  const chip = (on: boolean) => `h-8 px-3 rounded-full text-label-md border ${on
-    ? "bg-secondary-container text-on-secondary-container border-transparent" : "text-on-surface-variant border-outline/40"}`;
+  // The books as the setting shows them: one colour's, or both.
+  const books = byBook((chapters ?? []).filter((c) => !prefs || prefs.color === "both" || c.book.color === prefs.color));
+  const favouriteChapters = (chapters ?? []).filter((c) => favourites.has(c.chapter.id));
+  const open = openBook === FAVOURITES
+    ? (favouriteChapters.length ? { title: "★ Favourites", color: null, chapters: favouriteChapters } : null)
+    : (() => {
+        const b = byBook(chapters ?? []).find((g) => bookKey(g.book, g.color) === openBook);
+        return b ? { title: b.book, color: b.color, chapters: b.chapters } : null;
+      })();
+  const chip = "h-8 px-3 rounded-full text-label-md";
+  /** The book's review button: its moves due today, then new ones. */
+  const reviewButton = (book: string, color: string) => {
+    const r = reviews.get(bookKey(book, color));
+    if (!r) return null;
+    return (
+      <button onClick={(e) => { e.stopPropagation(); setReviewing(r.steps); }}
+        className={`shrink-0 ${chip} ${r.due > 0 ? "bg-secondary-container text-on-secondary-container" : "text-primary"}`}>
+        Review{r.due > 0 ? ` · ${r.due}` : ""}
+      </button>
+    );
+  };
+  const chapterRow = (c: LpdoChapter, withBook: boolean) => {
+    const n = figures.get(c.chapter.id)?.n ?? { total: 0, due: 0, fresh: 0 };
+    return (
+      <li key={c.chapter.id} className="flex items-center gap-2">
+        <button onClick={() => setDrilling(c)} className="flex-1 min-w-0 text-left px-2 py-2.5 active:bg-on-surface/8 rounded-md">
+          <div className="text-body-lg truncate">{c.name}</div>
+          {withBook && <div className="text-label-sm text-on-surface-variant truncate">{c.book.name} · as {asColor(c.book.color)}</div>}
+          <div className="text-label-md mt-0.5 truncate">
+            {n.due + n.fresh > 0
+              ? <><span className="text-primary">{n.due} due</span> · {n.fresh} new · {n.total} moves</>
+              : <span className="text-success">all {n.total} known</span>}
+          </div>
+          <div className="text-label-sm text-on-surface-variant truncate">
+            sent {sentOn(c.sent)} · {hasComments(c) ? "with comments" : "no comments"}
+          </div>
+        </button>
+        <button onClick={() => toggleFavourite(c.chapter.id)} aria-pressed={favourites.has(c.chapter.id)}
+          aria-label={favourites.has(c.chapter.id) ? `Remove ${c.name} from the favourites` : `Make ${c.name} a favourite`}
+          className={`shrink-0 w-10 h-10 rounded-full text-title-md active:bg-on-surface/8 ${favourites.has(c.chapter.id) ? "text-warning" : "text-on-surface-variant"}`}>
+          {favourites.has(c.chapter.id) ? "★" : "☆"}
+        </button>
+        <button onClick={() => void remove(c)} aria-label={`Remove ${c.name}`}
+          className="shrink-0 w-10 h-10 rounded-full text-on-surface-variant active:bg-on-surface/8">✕</button>
+      </li>
+    );
+  };
   return (
     <div className="min-h-[100dvh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-surface text-on-surface flex flex-col">
       <header className="px-4 py-3 flex items-center gap-3 border-b border-outline/40">
@@ -250,10 +312,24 @@ export default function TrainerApp() {
               <b> Scan</b> here, the camera on the code.</p>
             <p>Or <b>Save for phone…</b> there, get the file onto this phone, and open it here with <b>File</b>.</p>
           </div>
-        ) : (<>
-          {/* Which chapters: one colour's books or both, the favourites only. */}
+        ) : open ? (<>
+          {/* A book: its chapters. */}
+          <div className="px-1 pb-1 flex items-center gap-1 border-b border-outline/40">
+            <button onClick={() => setOpenBook(null)} aria-label="Back to the books"
+              className="shrink-0 h-10 px-2 rounded-full text-title-md text-primary active:bg-on-surface/8">‹</button>
+            <h2 className="flex-1 min-w-0 truncate">
+              <span className="text-title-sm font-semibold">{open.title}</span>
+              {open.color && <span className="text-label-md text-on-surface-variant"> · as {asColor(open.color)}</span>}
+            </h2>
+            {open.color && reviewButton(open.title, open.color)}
+          </div>
+          <ul className="divide-y divide-outline/30">
+            {open.chapters.map((c) => chapterRow(c, !open.color))}
+          </ul>
+        </>) : (<>
+          {/* The books: one colour's or both. */}
           {prefs && (
-            <div className="px-2 pb-2 flex items-center gap-2 flex-wrap">
+            <div className="px-2 pb-2 flex items-center gap-2">
               <div className="inline-flex rounded-full border border-outline/40 overflow-hidden" role="group" aria-label="Repertoire">
                 {(["white", "both", "black"] as const).map((c) => (
                   <button key={c} onClick={() => changePrefs({ color: c })}
@@ -262,70 +338,46 @@ export default function TrainerApp() {
                   </button>
                 ))}
               </div>
-              <button onClick={() => changePrefs({ favouritesOnly: !prefs.favouritesOnly })} className={chip(prefs.favouritesOnly)}
-                aria-pressed={prefs.favouritesOnly}>
-                {prefs.favouritesOnly ? "★" : "☆"} Favourites only
-              </button>
             </div>
           )}
-          {shown.length === 0 && (
-            <p className="p-4 text-body-md text-on-surface-variant">
-              {prefs?.favouritesOnly
-                ? <>No favourite chapters{prefs.color !== "both" ? ` for ${prefs.color === "white" ? "White" : "Black"}` : ""} — tap ☆ beside a chapter to make it one.</>
-                : <>No chapters for {prefs?.color === "white" ? "White" : "Black"} on this phone.</>}
-            </p>
-          )}
-          {/* Grouped by book — the book first, its chapters under it. */}
-          <div className="space-y-4">
-            {byBook(shown).map(({ book, color, chapters: cs }) => (
-              <section key={`${book}\u0000${color}`}>
-                <h2 className="px-2 pt-1 pb-1.5 border-b border-outline/40 flex items-center gap-2">
-                  <span className="flex-1 min-w-0 truncate">
-                    <span className="text-title-sm font-semibold">{book}</span>
-                    <span className="text-label-md text-on-surface-variant"> · as {color === "white" ? "White" : "Black"}</span>
+          <ul className="divide-y divide-outline/30">
+            {favouriteChapters.length > 0 && (
+              <li>
+                <button onClick={() => setOpenBook(FAVOURITES)} className="w-full text-left px-2 py-3 active:bg-on-surface/8 rounded-md flex items-center gap-2">
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-body-lg"><span className="text-warning">★</span> Favourites</span>
+                    <span className="block text-label-md text-on-surface-variant">
+                      {favouriteChapters.length} {favouriteChapters.length === 1 ? "chapter" : "chapters"}, of every book
+                    </span>
                   </span>
-                  {/* The daily review: the moves due across the book, then the learning chapter's new ones. */}
-                  {(() => {
-                    const r = reviews.get(`${book}\u0000${color}`);
-                    if (!r) return null;
-                    return (
-                      <button onClick={() => setReviewing(r.steps)}
-                        className={`shrink-0 h-8 px-3 rounded-full text-label-md ${r.due > 0 ? "bg-secondary-container text-on-secondary-container" : "text-primary"}`}>
-                        Review{r.due > 0 ? ` · ${r.due}` : ""}
-                      </button>
-                    );
-                  })()}
-                </h2>
-                <ul className="divide-y divide-outline/30">
-                  {cs.map((c) => {
-                    const n = cardCounts(buildDrill(c, coverage, cut), cards, now);
-                    return (
-                      <li key={c.chapter.id} className="flex items-center gap-2">
-                        <button onClick={() => setDrilling(c)} className="flex-1 min-w-0 text-left px-2 py-2.5 active:bg-on-surface/8 rounded-md">
-                          <div className="text-body-lg truncate">{c.name}</div>
-                          <div className="text-label-md mt-0.5 truncate">
-                            {n.due + n.fresh > 0
-                              ? <><span className="text-primary">{n.due} due</span> · {n.fresh} new · {n.total} moves</>
-                              : <span className="text-success">all {n.total} known</span>}
-                          </div>
-                          <div className="text-label-sm text-on-surface-variant truncate">
-                            sent {sentOn(c.sent)} · {hasComments(c) ? "with comments" : "no comments"}
-                          </div>
-                        </button>
-                        <button onClick={() => toggleFavourite(c.chapter.id)} aria-pressed={favourites.has(c.chapter.id)}
-                          aria-label={favourites.has(c.chapter.id) ? `Remove ${c.name} from the favourites` : `Make ${c.name} a favourite`}
-                          className={`shrink-0 w-10 h-10 rounded-full text-title-md active:bg-on-surface/8 ${favourites.has(c.chapter.id) ? "text-warning" : "text-on-surface-variant"}`}>
-                          {favourites.has(c.chapter.id) ? "★" : "☆"}
-                        </button>
-                        <button onClick={() => void remove(c)} aria-label={`Remove ${c.name}`}
-                          className="shrink-0 w-10 h-10 rounded-full text-on-surface-variant active:bg-on-surface/8">✕</button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))}
-          </div>
+                  <span className="shrink-0 text-title-md text-on-surface-variant">›</span>
+                </button>
+              </li>
+            )}
+            {books.map(({ book, color, chapters: cs }) => {
+              // What is due shows on the review button: each move once, however many chapters have it.
+              const known = cs.every((c) => { const n = figures.get(c.chapter.id)?.n; return !n || n.due + n.fresh === 0; });
+              return (
+                <li key={bookKey(book, color)} className="flex items-center gap-2">
+                  <button onClick={() => setOpenBook(bookKey(book, color))} className="flex-1 min-w-0 text-left px-2 py-3 active:bg-on-surface/8 rounded-md">
+                    <div className="text-body-lg truncate">
+                      <span className="font-semibold">{book}</span>
+                      <span className="text-label-md text-on-surface-variant"> · as {asColor(color)}</span>
+                    </div>
+                    <div className="text-label-md mt-0.5 truncate text-on-surface-variant">
+                      {cs.length} {cs.length === 1 ? "chapter" : "chapters"}
+                      {known && <> · <span className="text-success">all known</span></>}
+                    </div>
+                  </button>
+                  {reviewButton(book, color)}
+                  <span aria-hidden className="shrink-0 pr-2 text-title-md text-on-surface-variant">›</span>
+                </li>
+              );
+            })}
+          </ul>
+          {books.length === 0 && (
+            <p className="p-4 text-body-md text-on-surface-variant">No books for {prefs?.color === "white" ? "White" : "Black"} on this phone.</p>
+          )}
         </>)}
       </main>
       <footer className="px-4 py-3 text-label-sm text-on-surface-variant">
