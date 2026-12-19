@@ -11,6 +11,9 @@
 // repertoire.
 
 import { buildPackage, type PositionStat } from "../trainer/buildPackage";
+import { parsePgnTree } from "../lib/parsePgnTree";
+import { serializeMovetext } from "../lib/serializeMovetext";
+import { promoteInGame } from "../trainer/promote";
 import { applyEvent, applySettings, currentSettings, setSettingsSink, type Card, type DrillEvent, type DrillSettings } from "../trainer/drill";
 import type { LpdoChapter, Side } from "../trainer/format";
 import type { OtherMove } from "../trainer/DrillView";
@@ -182,6 +185,18 @@ export async function sync(link: Link, onStep?: (what: string) => void): Promise
     for (const e of [...left].sort((a, b) => a.at - b.at)) server[e.card] = applyEvent(server[e.card], e.kind, e.at);
     await replaceCards(server);
   }
+}
+
+/** One's move made the main one at its position, in the chapter on the
+ *  server: the chapter read as it is there now, the move promoted in it,
+ *  saved. The next sync brings the chapter as the server now has it. */
+export async function promoteOnServer(link: Link, chapterId: number, sans: string[]): Promise<void> {
+  const detail = await call<{ pgn: string }>(link, `/repertoire/chapters/${chapterId}`);
+  const game = parsePgnTree(detail.pgn);
+  const done = promoteInGame(game, sans);
+  if (done === "missing") throw new Error("The chapter on the server no longer has this line — sync, and try again.");
+  if (done === "already") return;
+  await call(link, `/repertoire/chapters/${chapterId}/moves`, { method: "PUT", body: { moves: serializeMovetext(game) } });
 }
 
 /** The disagreements, as the drill takes them. */

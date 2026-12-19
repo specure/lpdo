@@ -4,14 +4,15 @@
 // docs/design/opening-repertoire.md, "Taking chapters to the phone".
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { hasComments, validate, type LpdoChapter } from "../trainer/format";
+import { hasComments, validate, type LpdoChapter, type PNode } from "../trainer/format";
+import { promoteInPackage } from "../trainer/promote";
 import { buildDrill, cardCounts, drillCoverage, drillCut, newPerDay, newToday, type Card } from "../trainer/drill";
 import DrillView from "../trainer/DrillView";
 import ReviewRun, { reviewSteps, type ReviewStep } from "../trainer/ReviewRun";
 import ScanView from "./ScanView";
 import ServerView from "./ServerView";
 import { cardStore, deleteChapter, keepData, listChapters, loadPrefs, saveChapter, savePrefs, type Prefs } from "./db";
-import { conflictMap, loadLink, loadSyncState, saveLink, shareSettingsFromPhone, sync, syncingCardStore, type Link, type SyncState } from "./sync";
+import { conflictMap, loadLink, promoteOnServer, loadSyncState, saveLink, shareSettingsFromPhone, sync, syncingCardStore, type Link, type SyncState } from "./sync";
 
 const syncedAt = (iso: string | null) => {
   if (!iso) return "";
@@ -192,6 +193,17 @@ export default function TrainerApp() {
     return out;
   }, [chapters, cards, syncState, figures]);
   const store = link ? syncingCardStore : cardStore;
+  /** One's move made the main one, in a chapter the sync brought: on the
+   *  server, then in the package here (kept, for the drill offline). */
+  const fromServer = (c: LpdoChapter) => c.chapter.id in (syncState?.chapters ?? {});
+  const promote = link
+    ? async (c: LpdoChapter, path: PNode[]) => {
+        if (!fromServer(c)) throw new Error("This chapter came by QR code or file: change it on the computer.");
+        await promoteOnServer(link, c.chapter.id, path.map((n) => n.san));
+        promoteInPackage(c, path);
+        await saveChapter(c);
+      }
+    : undefined;
   const backToList = () => { setDrilling(null); setReviewing(null); void load(); void runSync(); };
 
   if (scanning) return <ScanView onDone={scanned} onCancel={stopScan} />;
@@ -204,7 +216,8 @@ export default function TrainerApp() {
   if (drilling) {
     return (
       <div className={screen}>
-        <DrillView chapter={drilling} store={store} conflicts={conflicts} onClose={backToList} />
+        <DrillView chapter={drilling} store={store} conflicts={conflicts} onClose={backToList}
+          onPromote={promote && fromServer(drilling) ? (path) => promote(drilling, path) : undefined} />
       </div>
     );
   }
@@ -212,7 +225,7 @@ export default function TrainerApp() {
     const byId = new Map((chapters ?? []).map((c) => [c.chapter.id, c]));
     return (
       <div className={screen}>
-        <ReviewRun steps={reviewing} store={store} conflicts={conflicts} onClose={backToList}
+        <ReviewRun steps={reviewing} store={store} conflicts={conflicts} onClose={backToList} onPromote={promote}
           load={async (id) => { const c = byId.get(id); if (!c) throw new Error("That chapter is no longer on this phone."); return c; }}
           noLearning={<span>New moves come from the book's learning chapter: choose one on the computer, in the chapter's ⋯ menu.</span>} />
       </div>
