@@ -6,7 +6,7 @@
 // cards on the phone.
 
 import { useEffect, useState, type ReactNode } from "react";
-import type { LpdoChapter } from "./format";
+import type { LpdoChapter, PNode } from "./format";
 import type { CardStore } from "./drill";
 import DrillView, { type OtherMove } from "./DrillView";
 
@@ -27,7 +27,7 @@ export function reviewSteps(
   return [...due, ...learn];
 }
 
-export default function ReviewRun({ steps, load, store, conflicts, onClose, noLearning }: {
+export default function ReviewRun({ steps, load, store, conflicts, onClose, noLearning, onPromote }: {
   steps: ReviewStep[];
   /** A step's chapter, as a practice package. */
   load: (chapterId: number) => Promise<LpdoChapter>;
@@ -36,6 +36,8 @@ export default function ReviewRun({ steps, load, store, conflicts, onClose, noLe
   onClose: () => void;
   /** Said at the end when the book has no learning chapter: how to choose one here. */
   noLearning?: ReactNode;
+  /** One's move made the main one in a step's chapter (see DrillView). */
+  onPromote?: (chapter: LpdoChapter, path: PNode[]) => Promise<void>;
 }) {
   const [at, setAt] = useState(0);
   const [pkg, setPkg] = useState<LpdoChapter | null>(null);
@@ -53,6 +55,7 @@ export default function ReviewRun({ steps, load, store, conflicts, onClose, noLe
     const last = at + 1 >= steps.length;
     return (
       <DrillView key={step.chapterId} chapter={pkg} store={store} onClose={onClose} conflicts={conflicts}
+        onPromote={onPromote && ((path) => onPromote(pkg, path))}
         review={{
           learn: step.learn,
           label: `Review · ${step.learn ? "learning" : "chapter"} ${at + 1} of ${steps.length}`,

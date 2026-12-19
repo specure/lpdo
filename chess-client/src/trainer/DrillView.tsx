@@ -48,6 +48,10 @@ interface Props {
   /** Where one's books disagree on one's move, by position (its hash, as in
    *  a card's key): another book's move played here is no miss. */
   conflicts?: Map<string, OtherMove[]>;
+  /** One's move at the end of `path` made the main one at its position —
+   *  the chapter changed where it is kept, and the package in place (its
+   *  nodes kept). Absent: not offered. */
+  onPromote?: (path: PNode[]) => Promise<void>;
 }
 
 /** own: a move to answer; show: a new move shown, to be played; missed: a
@@ -165,13 +169,17 @@ const fmtEval = (e: Eval) => ("mate" in e
   ? `${e.mate > 0 ? "" : "−"}#${Math.abs(e.mate)}`
   : `${e.cp > 0 ? "+" : e.cp < 0 ? "−" : ""}${(Math.abs(e.cp) / 100).toFixed(2)}`);
 
-export default function DrillView({ chapter, store, onClose, review: reviewStep, conflicts }: Props) {
+export default function DrillView({ chapter, store, onClose, review: reviewStep, conflicts, onPromote }: Props) {
   const [coverage, setCoverage] = useState(() => drillCoverage());
   const [cut, setCut] = useState(() => drillCut());
   // A review step of a chapter not being learnt: every main line, whole —
   // a move due is asked wherever it is.
   const dueOnly = !!reviewStep && !reviewStep.learn;
-  const drill = useMemo(() => buildDrill(chapter, dueOnly ? 1 : coverage, dueOnly ? false : cut), [chapter, coverage, cut, dueOnly]);
+  // Bumped when one's move was made the main one (the package changed in
+  // place): the drill built again, the session going on from where it is.
+  const [rev, setRev] = useState(0);
+  const keepPlace = useRef(false);
+  const drill = useMemo(() => buildDrill(chapter, dueOnly ? 1 : coverage, dueOnly ? false : cut), [chapter, coverage, cut, dueOnly, rev]); // eslint-disable-line react-hooks/exhaustive-deps
   const chapterId = chapter.chapter.id;
   const [perDay, setPerDay] = useState(() => newPerDay());
   const [today, setToday] = useState<NewToday>(() => newToday());
@@ -373,9 +381,15 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [replaying, reviewing, path]);
 
-  // A new session: the cards read, or the lines changed.
+  // A new session: the cards read, or the lines changed. A move made the
+  // main one: the session goes on, the move at hand asked again.
   useEffect(() => {
     if (!cards) return;
+    if (keepPlace.current) {
+      keepPlace.current = false;
+      go(path);
+      return;
+    }
     setAnyLine(false);
     setTally({ right: 0, wrong: 0, fresh: 0 });
     setLines([]);
@@ -617,6 +631,28 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
   const mineHere = lastPlayed ? lastPlayed.mine : chapter.start.mine;
   const evalHere = statsHere()?.eval;
   const endEval = lineMoves ? lineMoves[lineMoves.length - 1]?.engine : undefined;
+
+  // One's move made the main one: which is being saved, and what went wrong.
+  const [promoting, setPromoting] = useState<PNode | null>(null);
+  const [promoteError, setPromoteError] = useState<string | null>(null);
+  useEffect(() => setPromoteError(null), [path]);
+  const ownHere = sideToMove(path) === color;
+  const promote = async (n: PNode) => {
+    if (!onPromote || promoting) return;
+    const main = bookHere[0];
+    if (!window.confirm(`Play ${n.san} here from now on?\n\nIt becomes the main move of “${chapter.name}” on the server${main ? `; ${main.san} an alternative` : ""}.`)) return;
+    setPromoting(n);
+    setPromoteError(null);
+    try {
+      await onPromote([...path, n]);
+      keepPlace.current = true;
+      setRev((r) => r + 1);
+    } catch (e) {
+      setPromoteError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setPromoting(null);
+    }
+  };
 
   const learnMore = () => {
     if (!cards) return;
@@ -871,14 +907,28 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
                     const line = n === bookNext;
                     return (
                       <div key={n.uci} className={`flex items-center gap-2 ${line ? "text-on-surface font-medium" : "text-on-surface-variant"}`}>
-                        <span className="w-16 shrink-0 font-mono truncate">{Math.floor(path.length / 2) + 1}{path.length % 2 ? "…" : "."}{n.san}</span>
+                        <button onClick={() => reviewBranch(n)} disabled={!cards} title="Review this line"
+                          className="w-16 shrink-0 font-mono truncate text-left rounded-sm underline-offset-2 hover:underline hover:bg-on-surface/8">
+                          {Math.floor(path.length / 2) + 1}{path.length % 2 ? "…" : "."}{n.san}
+                        </button>
                         <span className="w-20 shrink-0">{i === 0 ? "main" : "alternative"}</span>
                         <span className="flex-1 min-w-0 tabular-nums" title="Its share of the games here, and the score for the side playing it">
                           {m ? `${Math.round(m[1] * 100)}% · scores ${Math.round(m[2] * 100)}%` : "not in the database"}
                         </span>
+                        {onPromote && ownHere && i > 0 && (
+                          <button onClick={() => void promote(n)} disabled={!!promoting}
+                            title="Play this move here from now on: the chapter's main move, on the server"
+                            className="shrink-0 h-7 px-2 rounded-full text-label-md text-primary border border-primary/40 hover:bg-primary/8 disabled:opacity-40">
+                            {promoting === n ? "Saving…" : "Make main"}
+                          </button>
+                        )}
                       </div>
                     );
                   })}
+                  {promoteError && <div className="text-error">{promoteError}</div>}
+                  <div className="text-label-sm text-on-surface-variant">
+                    A move tapped: its line reviewed{onPromote && ownHere ? " · Make main: your move here from now on" : ""}.
+                  </div>
                 </div>
               )}
               {/* The database's moves from the position on the board, as the

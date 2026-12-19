@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Phone trainer: your move chosen in the drill** — in the drill's **Moves**
+  tab, each of your alternatives to the book's main move has **Make main**:
+  the chapter on your server is changed so that this move is the main one
+  there (the editor's Promote, done for that one position), and the drill goes
+  on from where you are. The next sync brings the chapter back as the server
+  now has it. Offered for chapters synced from your server, while it is
+  reached; in the daily Review too.
+- **Drill: a move in the Moves tab opens its line** — a move tapped in the
+  book's moves is reviewed, its line, as one tapped in the Tree tab.
+
 ### Changed
 - **Phone trainer: books first** — the trainer opens on the books, each with
   its **Review**; a book opens on its chapters. **★ Favourites** above the
