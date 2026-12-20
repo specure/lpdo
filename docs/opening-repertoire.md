@@ -405,8 +405,13 @@ the first time you drill.)
 **Review** on a book's row in the chapters' list — with the number of your
 moves due today across the book ("Review · 23") — goes through them:
 chapter after chapter in the book's order, only the chapters with moves due,
-every main line of each and only the moves due in it. A move in several
-chapters is asked once. When a chapter is done, **Next: <chapter> ›** goes on;
+on each chapter's lines as **Lines** and **Cut rare ends** set them (as its
+drill has them), and only the moves due there. A move in several chapters is
+asked once. A move you learnt on a line your settings now leave out keeps its
+schedule but is not asked; the review says how many there are ("3 moves due
+outside your lines … are not asked"), on the desktop also in the Review
+button's tip — raise **Lines**, or untick **Cut rare ends**, to have them
+again. When a chapter is done, **Next: <chapter> ›** goes on;
 the header says where you are ("Review · chapter 2 of 5"). Each chapter in
 the list shows its moves due today beside its name.
 
