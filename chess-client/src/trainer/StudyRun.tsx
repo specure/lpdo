@@ -7,11 +7,11 @@
 // Its rounds teach their new moves whatever the day's count says; each is
 // counted in it, and the day made room for a round as it starts.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { LpdoChapter, PNode } from "./format";
 import DrillView, { type OtherMove } from "./DrillView";
 import { outsideNote, planRound, type StudyStep } from "./bookReview";
-import { buildDrill, cardCounts, dayStart, drillCoverage, drillCut, newPerDay, newToday, saveNewToday, type CardStore } from "./drill";
+import { buildDrill, cardCounts, type Card, dayStart, drillCoverage, drillCut, newPerDay, newToday, saveNewToday, type CardStore } from "./drill";
 
 /** A book's chapter, in the book's order, with what it has today (counted
  *  by the caller; a chapter with neither moves due nor new ones is not
@@ -47,6 +47,20 @@ export default function StudyRun({ chapters, load, store, conflicts, onClose, on
   // After a round: the next one, planned (empty: nothing left today).
   const [next, setNext] = useState<StudyStep[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The chapters with something to do, as last read: the book's figures.
+  const [pkgs, setPkgs] = useState<LpdoChapter[]>([]);
+  const drills = useMemo(() => pkgs.map((p) => buildDrill(p, drillCoverage(), drillCut())), [pkgs]);
+  /** The book's moves due and new on the drill's lines, each card once. */
+  const bookCounts = (cards: Record<string, Card>) => {
+    const keys = new Set(drills.flatMap((d) => [...d.cardOf.values()]));
+    const now = Date.now();
+    let due = 0, fresh = 0;
+    for (const k of keys) {
+      if (!cards[k]) fresh++;
+      else if (cards[k].due <= now) due++;
+    }
+    return { due, fresh };
+  };
   const gone = useRef(false);
   useEffect(() => () => { gone.current = true; }, []);
 
@@ -60,8 +74,9 @@ export default function StudyRun({ chapters, load, store, conflicts, onClose, on
   };
 
   const plan = async (): Promise<StudyStep[]> => {
-    const [pkgs, cards] = await Promise.all([packages(), store.all()]);
-    return planRound(pkgs, cards, Date.now(), drillCoverage(), drillCut(), reviewQuota);
+    const [ps, cards] = await Promise.all([packages(), store.all()]);
+    if (!gone.current) setPkgs(ps);
+    return planRound(ps, cards, Date.now(), drillCoverage(), drillCut(), reviewQuota);
   };
 
   /** A round begins: the day's new moves given room for it. */
@@ -138,6 +153,14 @@ export default function StudyRun({ chapters, load, store, conflicts, onClose, on
             void advance(steps, at + 1, t);
           },
           nextLabel: "Next ›",
+          round: {
+            n: round,
+            reviewed: tally.reviewed,
+            fresh: tally.fresh,
+            reviews: steps.reduce((n, s) => n + (s.keys?.size ?? 0), 0),
+            news: newQuota,
+          },
+          book: bookCounts,
           outside,
         }} />
     );

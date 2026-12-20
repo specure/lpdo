@@ -51,6 +51,11 @@ interface Props {
   study?: {
     learn: boolean; keys?: Set<string>; newCap?: number; label: string;
     onNext?: (done: { reviewed: number; fresh: number }) => void; nextLabel?: string; outside?: number;
+    /** The round: which, what its steps before this one did, the moves due
+     *  it asks and the new ones it takes (Infinity: no limit). */
+    round?: { n: number; reviewed: number; fresh: number; reviews: number; news: number };
+    /** The book's moves due and new (on the drill's lines), as the cards stand. */
+    book?: (cards: Record<string, Card>) => { due: number; fresh: number };
   };
   /** Where one's books disagree on one's move, by position (its hash, as in
    *  a card's key): another book's move played here is no miss. */
@@ -1030,7 +1035,14 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
               </div>
               <div className="text-body-sm text-on-surface-variant space-y-1">
                 <div>{s.lines.length} of {s.of} lines · {Math.round(s.coverage * 100)}% of the games</div>
-                {counts && <div>{counts.total} moves · {counts.fresh} new · {counts.due} due</div>}
+                {study?.round && (
+                  <div className="text-on-surface">
+                    Round {study.round.n}: {study.round.reviewed + reviewed.current.size} of {study.round.reviews} reviewed
+                    {" · "}{study.round.fresh + taught.current}{Number.isFinite(study.round.news) ? ` of ${study.round.news}` : ""} new
+                  </div>
+                )}
+                {study?.book && cards && (() => { const b = study.book(cards); return <div>The book: {b.due} due · {b.fresh} new</div>; })()}
+                {counts && <div>{study ? "This chapter: " : ""}{counts.total} moves · {counts.fresh} new · {counts.due} due</div>}
                 {study?.outside != null && outsideNote(study.outside, coverage, cut) && (
                   <div className="text-tertiary">{outsideNote(study.outside, coverage, cut)}</div>
                 )}
