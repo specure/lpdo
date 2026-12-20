@@ -26,7 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   moves, chapter after chapter in the book's order. After a round: enough
   for today, or **Another round**. The button shows the book's moves due and
   new ("Study · 23/15"); in a study the Session tab shows the round's
-  progress and the book's totals. On the phone **Lines**, **Cut rare ends** and
+  progress and the book's totals. A book shows its moves in all, each once (on
+  the phone under its name, on the computer beside Study). On the phone **Lines**, **Cut rare ends** and
   **New a day** are also set above the books and chapters, whose figures
   follow them. With **Auto** on it goes from chapter to
   chapter by itself. The book's *learning chapter* is gone — new moves come
