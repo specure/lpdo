@@ -952,11 +952,13 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
               )}
             </>)}
             {tab === "engine" && (<>
-              <div className="text-body-sm">
-                {evalHere
-                  ? <>This position: <span className="font-semibold tabular-nums">{fmtEval(evalHere)}</span><span className="text-on-surface-variant"> · a stored evaluation</span></>
-                  : <span className="text-on-surface-variant">No stored evaluation of this position.</span>}
-              </div>
+              {/* The position's stored evaluation, where it has one — at the
+                  line's end the end's, below, is this position's. */}
+              {evalHere && !(lineMoves && path.length >= lineMoves.length && endEval) && (
+                <div className="text-body-sm">
+                  This position: <span className="font-semibold tabular-nums">{fmtEval(evalHere)}</span><span className="text-on-surface-variant"> · a stored evaluation</span>
+                </div>
+              )}
               {lineMoves ? (() => {
                 // Checkmate or stalemate: nothing for Stockfish there.
                 const over = endEval ? null : lineOver(drill, lineMoves);
@@ -973,7 +975,6 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
               })() : (
                 <div className="text-label-sm text-on-surface-variant">The end of the line, once the line is done: the opponent may still turn either way.</div>
               )}
-              <div className="text-label-sm text-on-surface-variant">From White's side. No engine runs here; the figures come with the chapter.</div>
             </>)}
             {tab === "reference" && (<>
               {bookChoice.length > 0 && (
