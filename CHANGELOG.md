@@ -27,9 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for today, or **Another round**. The button shows the book's moves due and
   new ("Study · 23/15"); in a study the Session tab shows the round's
   progress and the book's totals. A book shows its moves in all, each once (on
-  the phone under its name, on the computer beside Study). On the phone **Lines**, **Cut rare ends** and
-  **New a day** are also set above the books and chapters, whose figures
-  follow them. With **Auto** on it goes from chapter to
+  the phone under its name, on the computer beside Study). **Lines**, **Cut rare ends** and **New a day** are
+  also set above the books and chapters (on the phone) and above a book's
+  chapters (on the computer), whose figures follow them. With **Auto** on it goes from chapter to
   chapter by itself. The book's *learning chapter* is gone — new moves come
   from every active chapter — and with it ⋯ → **Learn new moves from this
   chapter** and the *learning* mark. Before, the review taught new moves only

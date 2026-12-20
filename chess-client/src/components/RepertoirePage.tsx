@@ -28,9 +28,10 @@ import StudyDialog from "./repertoire/StudyDialog";
 import ConflictsDialog from "./repertoire/ConflictsDialog";
 import { forgetPackages, narrowBook } from "../lib/bookReviewDesk";
 import { outsideNote } from "../trainer/bookReview";
-import { getDrillConflicts, getDrillToday, serverCardStore, type BookToday, type Conflict, type DrillToday } from "../lib/drillServer";
+import { getDrillConflicts, getDrillToday, putSettings, serverCardStore, type BookToday, type Conflict, type DrillToday } from "../lib/drillServer";
 import { dayStart, drillCoverage, drillCut } from "../trainer/drill";
 import SendToPhoneDialog from "./repertoire/SendToPhoneDialog";
+import DrillSettings from "../trainer/DrillSettings";
 import { chapterPackage } from "../lib/practicePackage";
 import RenameChaptersDialog from "./repertoire/RenameChaptersDialog";
 import { mergeChapters, resolveMerge, type MergeChoices } from "../lib/mergeChapters";
@@ -191,6 +192,11 @@ export default function RepertoirePage({ onOpenGame, open, onOpened }: Props) {
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const [showConflicts, setShowConflicts] = useState(false);
   const [drillReload, setDrillReload] = useState(0);
+  // Bumped when the drill's settings are changed above the chapters: shown
+  // at once; once the server has them, the book's figures counted again on
+  // its new lines (the count reads the server's settings: not before).
+  const [, setSettingsShown] = useState(0);
+  const [settingsRev, setSettingsRev] = useState(0);
   useEffect(() => {
     let gone = false;
     // A server without the drill's routes: no counts, the rest as before.
@@ -345,7 +351,7 @@ export default function RepertoirePage({ onOpenGame, open, onOpened }: Props) {
       } catch { if (!gone) setNarrowed(null); }
     })();
     return () => { gone = true; };
-  }, [drillToday, book?.id]);
+  }, [drillToday, book?.id, settingsRev]);
   const bookToday = (id: number): BookToday | null => {
     if (narrowed?.id === id) return narrowed.today;
     const all = drillToday?.books.find((b) => b.book_id === id);
@@ -619,6 +625,11 @@ export default function RepertoirePage({ onOpenGame, open, onOpened }: Props) {
       )}
       <div className="flex-1 min-h-0 overflow-y-auto flex flex-col">
         {book ? (<>
+          {/* The drill's settings: the book's figures follow them. */}
+          {drillToday && (
+            <DrillSettings className="px-3 pt-2"
+              onChange={() => { setSettingsShown((n) => n + 1); void putSettings().catch(() => {}).then(() => setSettingsRev((n) => n + 1)); }} />
+          )}
           <ChaptersList f2Here={f2Chapters} arrowsHere={arrowsChapters}
             book={{ ...book, chapters: chaptersOf(book) }} busy={busy} current={chapterId}
             drill={{
