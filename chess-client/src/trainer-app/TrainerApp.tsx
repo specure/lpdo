@@ -255,6 +255,10 @@ export default function TrainerApp() {
   // The books as the setting shows them: one colour's, or both.
   const books = byBook((chapters ?? []).filter((c) => !prefs || prefs.color === "both" || c.book.color === prefs.color));
   const favouriteChapters = (chapters ?? []).filter((c) => favourites.has(c.chapter.id));
+  // A book's chapters: only the favourites, where so chosen (not while they
+  // are being managed — every chapter is ticked in or out there).
+  const favouritesOnly = !!prefs?.favouritesOnly;
+  const shownFavouritesOnly = favouritesOnly && !managing;
   const open = openBook === FAVOURITES
     ? (favouriteChapters.length ? { title: "★ Favourites", color: null, chapters: favouriteChapters } : null)
     : (() => {
@@ -392,16 +396,24 @@ export default function TrainerApp() {
             </h2>
             {!managing && open.color && studyButton(open.title, open.color)}
           </div>
-          {/* The book's chapters ticked in or out — those on this phone, and
-              those left out: Manage chapters, and Done, in the one place. */}
-          {open.color && link && (
+          {/* Only the favourites shown, or every chapter; the book's chapters
+              ticked in or out — those on this phone, and those left out:
+              Manage chapters, and Done, in the one place. */}
+          {open.color && (
             <div className="px-2 py-1 flex items-center gap-2 border-b border-outline/40">
-              <span className="flex-1 min-w-0 truncate text-label-md text-on-surface-variant">
-                {managing ? "Tick the chapters to have on this phone" : ""}
-              </span>
-              {managing
+              {managing ? (
+                <span className="flex-1 min-w-0 truncate text-label-md text-on-surface-variant">Tick the chapters to have on this phone</span>
+              ) : (
+                <span className="flex-1 min-w-0">
+                  <button onClick={() => changePrefs({ favouritesOnly: !favouritesOnly })} aria-pressed={favouritesOnly}
+                    className={`${chip} ${favouritesOnly ? "bg-secondary-container text-on-secondary-container" : "border border-outline/60 text-on-surface-variant"}`}>
+                    <span className={favouritesOnly ? "text-warning" : ""}>★</span> Favourites only
+                  </button>
+                </span>
+              )}
+              {link && (managing
                 ? <button onClick={() => setManaging(false)} className={`shrink-0 ${chip} bg-primary text-on-primary`}>Done</button>
-                : <button onClick={() => setManaging(true)} className={`shrink-0 ${chip} text-primary active:bg-primary/8`}>Manage chapters</button>}
+                : <button onClick={() => setManaging(true)} className={`shrink-0 ${chip} text-primary active:bg-primary/8`}>Manage chapters</button>)}
             </div>
           )}
           <ul className="divide-y divide-outline/30">
@@ -409,13 +421,18 @@ export default function TrainerApp() {
               // The book's chapters left out, among the others in the book's order.
               const off = managing && open.color && link ? (syncState?.off ?? []).filter((o) => o.book === open.title && o.color === open.color) : [];
               const rows = [
-                ...open.chapters.map((c) => ({ ord: c.chapter.ord ?? Infinity, row: () => chapterRow(c, !open.color) })),
+                ...open.chapters.filter((c) => !shownFavouritesOnly || favourites.has(c.chapter.id))
+                  .map((c) => ({ ord: c.chapter.ord ?? Infinity, row: () => chapterRow(c, !open.color) })),
                 ...off.map((o) => ({ ord: o.ord, row: () => offRow(o) })),
               ];
               return (off.length ? rows.sort((a, b) => a.ord - b.ord) : rows).map((r) => r.row());
             })()}
           </ul>
-
+          {shownFavouritesOnly && !open.chapters.some((c) => favourites.has(c.chapter.id)) && (
+            <p className="p-4 text-body-md text-on-surface-variant">
+              No favourites in this book yet. Turn ★ Favourites only off, and tap ☆ on the chapters you want here.
+            </p>
+          )}
         </>) : (<>
           {/* The books: one colour's or both. */}
           {prefs && (

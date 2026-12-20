@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (an introduction, say) to leave it out: it leaves the phone, and the
   computer's active repertoire too; what you learnt is kept. The book's row
   says how many are left out.
+- **Phone trainer: ★ Favourites only** — above a book's chapters, shows
+  only the chapters you starred (☆); kept on the phone until turned off.
 - **Drill: a move in the Moves tab opens its line** — a move tapped in the
   book's moves is reviewed, its line, as one tapped in the Tree tab.
 
