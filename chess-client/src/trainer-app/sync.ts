@@ -34,8 +34,9 @@ export interface SyncState {
   /** The active books: their learning chapter, for the review. */
   books: { id: number; name: string; color: Side; learning_chapter_id: number | null }[];
   /** The active books' chapters left out of the active repertoire (not on
-   *  the phone): listed, to be taken in. */
-  off: { id: number; name: string; ord: number; book: string; color: Side }[];
+   *  the phone to drill): listed, to be taken in — each with its package
+   *  (`stamp`: `updated|analysed` as it was built), for its moves' count. */
+  off: { id: number; name: string; ord: number; book: string; color: Side; stamp?: string; pkg?: LpdoChapter }[];
   /** Where one's books disagree, for the drill. */
   conflicts: { position: string; moves: OtherMove[] }[];
   /** The settings changed here while the server was not reached. */
@@ -140,20 +141,25 @@ export async function sync(link: Link, onStep?: (what: string) => void): Promise
   const books = (await call<ServerBook[]>(link, "/repertoire")).filter((b) => b.active);
   const wanted = books.flatMap((b) => b.chapters.filter((c) => c.active && !c.model).map((c) => ({ b, c })));
   const held = new Map((await listChapters()).map((c) => [c.chapter.id, c]));
-  let fetched = 0;
-  for (const { b, c } of wanted) {
-    const stamp = `${c.updated_at ?? ""}|${c.analysed_at ?? ""}`;
-    if (held.has(c.id) && state.chapters[c.id] === stamp) continue;
-    onStep?.(`Fetching “${c.name}” (${fetched + 1})…`);
+  const stampOf = (c: ServerChapter) => `${c.updated_at ?? ""}|${c.analysed_at ?? ""}`;
+  /** A chapter as a practice package, built here from the server's. */
+  const fetchPackage = async (b: ServerBook, c: ServerChapter): Promise<LpdoChapter> => {
     const [detail, stats] = await Promise.all([
       call<{ pgn: string }>(link, `/repertoire/chapters/${c.id}`),
       call<{ positions: PositionStat[] }>(link, `/repertoire/chapters/${c.id}/stats`),
     ]);
-    const pkg: LpdoChapter = buildPackage({
+    return buildPackage({
       chapter: { id: c.id, name: c.name, updated_at: c.updated_at, pgn: detail.pgn, ord: c.ord },
       book: { name: b.name, author: b.author, color: b.color },
       stats: stats.positions,
     });
+  };
+  let fetched = 0;
+  for (const { b, c } of wanted) {
+    const stamp = stampOf(c);
+    if (held.has(c.id) && state.chapters[c.id] === stamp) continue;
+    onStep?.(`Fetching “${c.name}” (${fetched + 1})…`);
+    const pkg = await fetchPackage(b, c);
     await saveChapter(pkg);
     state.chapters[c.id] = stamp;
     fetched++;
@@ -169,8 +175,22 @@ export async function sync(link: Link, onStep?: (what: string) => void): Promise
   }
   // 6. The books' learning chapters, and where they disagree.
   state.books = books.map((b) => ({ id: b.id, name: b.name, color: b.color, learning_chapter_id: b.learning_chapter_id ?? null }));
-  state.off = books.flatMap((b) => b.chapters.filter((c) => !c.active && !c.model)
-    .map((c) => ({ id: c.id, name: c.name, ord: c.ord, book: b.name, color: b.color })));
+  // The chapters left out: kept for their count, fetched again when changed.
+  const offBefore = new Map((state.off ?? []).map((o) => [o.id, o]));
+  const off: SyncState["off"] = [];
+  for (const b of books) {
+    for (const c of b.chapters.filter((x) => !x.active && !x.model)) {
+      const stamp = stampOf(c);
+      const was = offBefore.get(c.id);
+      let pkg = was?.stamp === stamp ? was.pkg : undefined;
+      if (!pkg) {
+        onStep?.(`Counting “${c.name}”…`);
+        pkg = await fetchPackage(b, c).catch(() => undefined);
+      }
+      off.push({ id: c.id, name: c.name, ord: c.ord, book: b.name, color: b.color, stamp: pkg ? stamp : undefined, pkg });
+    }
+  }
+  state.off = off;
   state.conflicts = (await call<{ position: string; moves: OtherMove[] }[]>(link, "/drill/conflicts").catch(() => []))
     .map((c) => ({ position: c.position, moves: c.moves }));
   state.at = new Date().toISOString();

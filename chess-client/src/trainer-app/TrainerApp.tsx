@@ -203,6 +203,12 @@ export default function TrainerApp() {
     }
     return out;
   }, [chapters, figures]);
+  // The moves of the chapters left out, on the drill's lines as for the others.
+  const offTotals = useMemo(() => {
+    const out = new Map<number, number>();
+    for (const o of syncState?.off ?? []) if (o.pkg) out.set(o.id, new Set(buildDrill(o.pkg, coverage, cut).cardOf.values()).size);
+    return out;
+  }, [syncState, coverage, cut]);
   const store = link ? syncingCardStore : cardStore;
   /** One's move made the main one, in a chapter the sync brought: on the
    *  server, then in the package here (kept, for the drill offline). */
@@ -307,9 +313,9 @@ export default function TrainerApp() {
    *  phone, listed to be taken in. */
   const offRow = (o: SyncState["off"][number]) => (
     <li key={`off-${o.id}`} className="flex items-center gap-2">
-      <div className="flex-1 min-w-0 px-2 py-2.5">
-        <div className="text-body-lg truncate text-on-surface-variant">{o.name}</div>
-        <div className="text-label-sm text-on-surface-variant truncate">Unticked — tick it to sync it to this phone</div>
+      <div className="flex-1 min-w-0 px-2 py-2.5 text-on-surface-variant">
+        <div className="text-body-lg truncate">{o.name}</div>
+        {offTotals.has(o.id) && <div className="text-label-md mt-0.5 truncate">{offTotals.get(o.id)} moves</div>}
       </div>
       <span className="shrink-0 w-10" />
       {activeBox(o.id, o.name, false)}

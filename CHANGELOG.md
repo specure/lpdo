@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reached; in the daily Review too.
 - **Phone trainer: chapters taken in or left out** — a book's chapters
   left out of the active repertoire are listed too, greyed, in the book's
-  order: tick one to take it in, and the sync brings it. Untick a chapter
+  order, with their moves: tick one to take it in, and the sync brings it. Untick a chapter
   (an introduction, say) to leave it out: it leaves the phone, and the
   computer's active repertoire too; what you learnt is kept. The book's row
   says how many are left out.
