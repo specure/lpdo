@@ -30,6 +30,7 @@ import {
 import DrillBoard, { BRANCH_COLOR, HINT_COLOR } from "./DrillBoard";
 import { DRAW_COLORS } from "../lib/parseAnnotations";
 import MoveStats from "./MoveStats";
+import { outsideNote } from "./bookReview";
 
 /** One of one's moves at a position where one's books disagree: the move,
  *  and the books and chapters that play it. */
@@ -39,12 +40,13 @@ interface Props {
   chapter: LpdoChapter;
   store: CardStore;
   onClose?: () => void;
-  /** A step of the daily review: only the moves due — every main line, the
-   *  coverage aside — and new moves only where `learn` (the book's learning
-   *  chapter, on the session's lines as set). `label`: where the review is
-   *  ("Review · chapter 2 of 5"); `onNext`: on to the next step, offered
-   *  once this one is done. */
-  review?: { learn: boolean; label: string; onNext?: () => void; nextLabel?: string };
+  /** A step of the daily review: on the session's lines (Lines and Cut
+   *  rare ends, as a chapter's drill), only the moves due — and new moves
+   *  only where `learn` (the book's learning chapter). `label`: where the
+   *  review is ("Review · chapter 2 of 5"); `onNext`: on to the next step,
+   *  offered once this one is done; `outside`: the book's moves due only on
+   *  lines the settings leave out, not asked — told. */
+  review?: { learn: boolean; label: string; onNext?: () => void; nextLabel?: string; outside?: number };
   /** Where one's books disagree on one's move, by position (its hash, as in
    *  a card's key): another book's move played here is no miss. */
   conflicts?: Map<string, OtherMove[]>;
@@ -176,14 +178,14 @@ const fmtEval = (e: Eval) => ("mate" in e
 export default function DrillView({ chapter, store, onClose, review: reviewStep, conflicts, onPromote }: Props) {
   const [coverage, setCoverage] = useState(() => drillCoverage());
   const [cut, setCut] = useState(() => drillCut());
-  // A review step of a chapter not being learnt: every main line, whole —
-  // a move due is asked wherever it is.
+  // A review step of a chapter not being learnt: only the moves due, on the
+  // session's lines as a chapter's drill has them.
   const dueOnly = !!reviewStep && !reviewStep.learn;
   // Bumped when one's move was made the main one (the package changed in
   // place): the drill built again, the session going on from where it is.
   const [rev, setRev] = useState(0);
   const keepPlace = useRef(false);
-  const drill = useMemo(() => buildDrill(chapter, dueOnly ? 1 : coverage, dueOnly ? false : cut), [chapter, coverage, cut, dueOnly, rev]); // eslint-disable-line react-hooks/exhaustive-deps
+  const drill = useMemo(() => buildDrill(chapter, coverage, cut), [chapter, coverage, cut, rev]); // eslint-disable-line react-hooks/exhaustive-deps
   const chapterId = chapter.chapter.id;
   const [perDay, setPerDay] = useState(() => newPerDay());
   const [today, setToday] = useState<NewToday>(() => newToday());
@@ -990,6 +992,9 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
               <div className="text-body-sm text-on-surface-variant space-y-1">
                 <div>{s.lines.length} of {s.of} lines · {Math.round(s.coverage * 100)}% of the games</div>
                 {counts && <div>{counts.total} moves · {counts.fresh} new · {counts.due} due</div>}
+                {reviewStep?.outside != null && outsideNote(reviewStep.outside, coverage, cut) && (
+                  <div className="text-tertiary">{outsideNote(reviewStep.outside, coverage, cut)}</div>
+                )}
                 {perDay > 0 && <div>New today: {today.met} of {budget}</div>}
                 <div>This session: <span className="text-success">{tally.right} right</span> · <span className="text-error">{tally.wrong} missed</span>{tally.fresh > 0 && <> · {tally.fresh} new</>}</div>
                 <div>{lines.length} {lines.length === 1 ? "line" : "lines"} so far{cursor !== null && <> · at line {cursor + 1}</>}</div>

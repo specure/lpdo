@@ -1,0 +1,58 @@
+// A book's daily review on the desktop (#327), counted on the drill's own
+// lines (trainer/bookReview) as the phone counts it. The server counts every
+// main line (`/drill/today`) — more than the drill's lines can hold, never
+// fewer — so only the chapters it finds something due in (and the learning
+// chapter) are built into packages and counted again. The packages are kept
+// for the review that follows, until the page lets them go (`forgetPackages`:
+// the books changed, a drill closed).
+
+import { chapterPackage } from "./practicePackage";
+import type { BookToday } from "./drillServer";
+import { bookReview, chapterReview } from "../trainer/bookReview";
+import { drillCoverage, drillCut, type Card } from "../trainer/drill";
+import type { LpdoChapter } from "../trainer/format";
+
+const packages = new Map<number, Promise<LpdoChapter>>();
+
+/** The packages kept: let go, to be built again from the server. */
+export const forgetPackages = () => packages.clear();
+
+/** A chapter's package, kept once built. */
+export function cachedPackage(id: number): Promise<LpdoChapter> {
+  let p = packages.get(id);
+  if (!p) {
+    p = chapterPackage(id);
+    packages.set(id, p);
+    p.catch(() => packages.delete(id));
+  }
+  return p;
+}
+
+/** The server's figures for a book narrowed to the drill's lines (Lines and
+ *  Cut rare ends as now set): its chapters' moves due (and the learning
+ *  chapter's new ones), the book's due each card once, and `outside` — the
+ *  moves due only on lines the settings leave out. */
+export async function narrowBook(book: BookToday, cards: Record<string, Card>): Promise<{ book: BookToday; outside: number }> {
+  const coverage = drillCoverage(), cut = drillCut(), now = Date.now();
+  const need = book.chapters.filter((c) => c.due > 0 || c.chapter_id === book.learning_chapter_id);
+  // A few at a time: a chapter not analysed yet has its figures worked out
+  // on the spot, on the server.
+  const parts: ReturnType<typeof chapterReview>[] = [];
+  for (let i = 0; i < need.length; i += 3) {
+    const batch = await Promise.all(need.slice(i, i + 3).map(async (c) => chapterReview(await cachedPackage(c.chapter_id), cards, now, coverage, cut)));
+    parts.push(...batch);
+  }
+  const byId = new Map(parts.map((p) => [p.id, p]));
+  const { due, outside } = bookReview(parts);
+  return {
+    outside,
+    book: {
+      ...book,
+      due,
+      chapters: book.chapters.map((c) => {
+        const r = byId.get(c.chapter_id);
+        return { ...c, due: r?.due ?? 0, fresh: r ? r.fresh : c.fresh };
+      }),
+    },
+  };
+}
