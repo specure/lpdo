@@ -74,6 +74,10 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "reference", label: "Moves" }, { id: "session", label: "Session" },
 ];
 const TAB_KEY = "lpdoDrillTab";
+/** At a line's end: on to the next by itself (Auto on), or a stop there —
+ *  test it again, review it, or the next (Auto off). Kept per device. */
+const AUTO_NEXT_KEY = "lpdoDrillAutoNext";
+const readAutoNext = (): boolean => { try { return localStorage.getItem(AUTO_NEXT_KEY) !== "0"; } catch { return true; } };
 const readTab = (): Tab => { try { const v = localStorage.getItem(TAB_KEY); return TABS.some((t) => t.id === v) ? (v as Tab) : "line"; } catch { return "line"; } };
 
 /** A line as text, "1.c4 e5 2.g3 Nc6 …": the moves missed marked, and the
@@ -208,6 +212,8 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
   const [reviewing, setReviewing] = useState(false);
   const [layer, setLayer] = useState<Layer | null>(readLayer);
   const [tab, setTab] = useState<Tab>(readTab);
+  const [autoNext, setAutoNext] = useState(readAutoNext);
+  const toggleAutoNext = () => setAutoNext((on) => { try { localStorage.setItem(AUTO_NEXT_KEY, on ? "0" : "1"); } catch { /* per-device convenience only */ } return !on; });
   // On the phone: the board shrunk to give the panel room, while one reads.
   const [roomy, setRoomy] = useState(false);
   const board = useRef<HTMLDivElement>(null);
@@ -338,8 +344,9 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
     startLine(cards, anyLine);
   };
 
-  /** Test or review, from where one is in the line — at its end (or the
-   *  mode already on, at its end), from the start. */
+  /** Test or review, from where one is in the line. A review stays where
+   *  the board is, the line's end included (the steps go back); a test at
+   *  the line's end (or the mode already on, at its end) starts again. */
   const setMode = (m: Mode) => {
     if (!cards || phase === "loading") return;
     let at: { ls: LineRec[]; i: number } | null;
@@ -348,13 +355,12 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
     if (!at) return;
     const moves = replaying ?? at.ls[at.i].moves;
     const over = atEnd || phase === "sessionDone" || path.length >= moves.length;
-    const from = over ? 0 : path.length;
     if (m === "review") {
-      if (reviewing && !over) return;
-      reviewLine(moves, from);
+      if (reviewing) return;
+      reviewLine(moves, Math.min(path.length, moves.length));
     } else {
       if (!reviewing && !over) return; // testing already
-      testAgain(moves, from);
+      testAgain(moves, over ? 0 : path.length);
     }
   };
 
@@ -419,9 +425,9 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, path]);
 
-  // The drill's line done: it joins the session's lines, to come back to;
-  // with a miss it waits — test it again, review it, or the next; else the
-  // next one, after a moment.
+  // The drill's line done: it joins the session's lines, to come back to
+  // (‹ Previous); with Auto off it waits — test it again, review it, or the
+  // next; with Auto on the next one, after a moment, a miss or none.
   useEffect(() => {
     if (phase !== "lineDone" || !cards) return;
     // On to its end — where the run stopped (nothing further due) the
@@ -429,7 +435,7 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
     const ls = [...lines, { moves: extend(path), missed: missedPlies }];
     setLines(ls);
     setCursor(ls.length - 1);
-    if (missedPlies.length) { setPhase("lineEnd"); return; }
+    if (!autoNext) { setPhase("lineEnd"); return; }
     const t = window.setTimeout(() => startLine(cards, anyLine), 1100);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -742,6 +748,13 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
                 </div>
               </div>
               <button onClick={nextLine} disabled={!canNext} className={tool} title="The line after this one; after the last, a new line">Next ›</button>
+              {/* Filled: on — the next line by itself; outlined: off — a stop
+                  at every line's end. */}
+              <button onClick={toggleAutoNext} aria-pressed={autoNext}
+                title={autoNext ? "Going on to the next line by itself — tap to stop at every line's end" : "Stopping at every line's end — tap to go on to the next line by itself"}
+                className={`shrink-0 h-7 px-2.5 rounded-full border text-label-md ${autoNext ? "bg-secondary-container text-on-secondary-container border-transparent" : "border-outline/40 text-on-surface-variant hover:bg-on-surface/8"}`}>
+                Auto
+              </button>
             </div>
             {/* Stepping through the review. */}
             {replaying && reviewing && (
