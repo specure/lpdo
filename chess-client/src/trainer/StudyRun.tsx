@@ -5,10 +5,13 @@
 // asking its share; then up to New a day of new moves, the position with
 // the most games in the database first, whichever chapter it is in. After a round: enough for today, or another round.
 // Its rounds teach their new moves whatever the day's count says; each is
-// counted in it, and the day made room for a round as it starts.
+// counted in it, and the day made room for a round as it starts. The day's
+// rounds are kept in the study log on this device: the next round's number,
+// and a round left part-way taken up again with what it still owes.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { LpdoChapter, PNode } from "./format";
+import type { LpdoChapter, PNode, Side } from "./format";
+import { bookDay, roundDone, startSession, studiedToday } from "./studyLog";
 import DrillView, { type OtherMove } from "./DrillView";
 import { outsideNote, planRound, type StudyStep } from "./bookReview";
 import { buildDrill, type Card, dayStart, drillCoverage, drillCut, newPerDay, newToday, saveNewToday, type CardStore } from "./drill";
@@ -21,7 +24,10 @@ export interface StudyChapter { id: number; name: string; due: number; fresh: nu
 /** Moves due a round asks, for each new move it teaches. */
 export const REVIEWS_PER_NEW = 3;
 
-export default function StudyRun({ chapters, load, store, conflicts, onClose, onPromote, outside }: {
+export default function StudyRun({ book, color, chapters, load, store, conflicts, onClose, onPromote, outside }: {
+  /** The book: its name and colour, for the study log. */
+  book: string;
+  color: Side;
   chapters: StudyChapter[];
   /** A chapter, as a practice package. */
   load: (chapterId: number) => Promise<LpdoChapter>;
@@ -37,7 +43,10 @@ export default function StudyRun({ chapters, load, store, conflicts, onClose, on
   const perDay = newPerDay();
   const reviewQuota = perDay > 0 ? REVIEWS_PER_NEW * perDay : Infinity;
   const newQuota = perDay > 0 ? perDay : Infinity;
-  const [round, setRound] = useState(1);
+  const [round, setRound] = useState(() => bookDay(book, color).rounds + 1);
+  const log = useMemo(() => startSession({ kind: "study", book, color }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // What the round had done before this run (a round left part-way today).
+  const [base, setBase] = useState({ reviewed: 0, fresh: 0 });
   const [steps, setSteps] = useState<StudyStep[]>([]);
   const [at, setAt] = useState(0);
   const [pkg, setPkg] = useState<LpdoChapter | null>(null);
@@ -73,10 +82,13 @@ export default function StudyRun({ chapters, load, store, conflicts, onClose, on
     return out;
   };
 
+  /** The round's steps: what it still owes — all of it, or the rest of a
+   *  round left part-way today. */
   const plan = async (): Promise<StudyStep[]> => {
     const [ps, cards] = await Promise.all([packages(), store.all()]);
     if (!gone.current) setPkgs(ps);
-    return planRound(ps, cards, Date.now(), drillCoverage(), drillCut(), reviewQuota, newQuota);
+    const d = bookDay(book, color);
+    return planRound(ps, cards, Date.now(), drillCoverage(), drillCut(), Math.max(0, reviewQuota - d.reviewed), Math.max(0, newQuota - d.fresh));
   };
 
   /** A round begins: the day's new moves given room for it. */
@@ -110,6 +122,9 @@ export default function StudyRun({ chapters, load, store, conflicts, onClose, on
         setView("step");
         return;
       }
+      // The round done (where it did anything): kept, and the next one
+      // planned (from nothing).
+      if (t.reviewed + t.fresh > 0) roundDone(book, color);
       const n = await plan();
       if (gone.current) return;
       setNext(n);
@@ -125,7 +140,10 @@ export default function StudyRun({ chapters, load, store, conflicts, onClose, on
       await makeRoom();
       const s = ss ?? await plan();
       if (gone.current) return;
-      const t = { reviewed: 0, fresh: 0 };
+      const d = bookDay(book, color);
+      setRound(d.rounds + 1);
+      setBase({ reviewed: d.reviewed, fresh: d.fresh });
+      const t = { reviewed: d.reviewed, fresh: d.fresh };
       setSteps(s);
       setTally(t);
       setNext(null);
@@ -141,7 +159,7 @@ export default function StudyRun({ chapters, load, store, conflicts, onClose, on
   if (view === "step" && pkg && step) {
     const reviews = steps.filter((s) => !s.learn).length;
     return (
-      <DrillView key={`${round}-${at}`} chapter={pkg} store={store} onClose={onClose} conflicts={conflicts}
+      <DrillView key={`${round}-${at}`} chapter={pkg} store={store} onClose={onClose} conflicts={conflicts} log={log}
         onPromote={onPromote && ((path) => onPromote(pkg, path))}
         study={{
           learn: step.learn,
@@ -158,7 +176,7 @@ export default function StudyRun({ chapters, load, store, conflicts, onClose, on
             n: round,
             reviewed: tally.reviewed,
             fresh: tally.fresh,
-            reviews: steps.reduce((n, s) => n + (s.keys?.size ?? 0), 0),
+            reviews: base.reviewed + steps.reduce((n, s) => n + (s.keys?.size ?? 0), 0),
             news: newQuota,
           },
           book: bookCounts,
@@ -167,7 +185,7 @@ export default function StudyRun({ chapters, load, store, conflicts, onClose, on
     );
   }
   const note = outsideNote(outside ?? 0, drillCoverage(), drillCut());
-  const nothing = view === "done" && round === 1 && steps.length === 0;
+  const nothing = view === "done" && steps.length === 0 && tally.reviewed + tally.fresh === 0;
   return (
     <div className="h-full flex flex-col items-center justify-center gap-3 px-6 text-body-md text-on-surface-variant text-center">
       {error ? <span className="text-error">{error}</span>
@@ -179,6 +197,10 @@ export default function StudyRun({ chapters, load, store, conflicts, onClose, on
             ) : (<>
               <span className="text-title-md text-on-surface">Round {round} done</span>
               <span>{tally.reviewed} reviewed · {tally.fresh} new</span>
+              {(() => {
+                const d = studiedToday(book, color);
+                return d.rounds > 1 ? <span className="text-body-sm">Today: {d.rounds} rounds · {d.reviewed} reviewed · {d.fresh} new</span> : null;
+              })()}
               <span>{next?.length ? "Enough for today — or another round?" : "Nothing more to study in this book today."}</span>
             </>)}
             {note && <span className="text-body-sm">{note}</span>}
@@ -186,7 +208,7 @@ export default function StudyRun({ chapters, load, store, conflicts, onClose, on
         )}
       <div className="flex gap-2">
         {view === "done" && !nothing && next && next.length > 0 && (
-          <button onClick={() => { setRound((r) => r + 1); void startRound(next); }}
+          <button onClick={() => void startRound(next)}
             className="h-8 px-3 rounded-full text-label-md bg-primary text-on-primary hover:brightness-110">
             Another round
           </button>

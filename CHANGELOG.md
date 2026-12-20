@@ -22,6 +22,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (an introduction, say) to leave it out: it leaves the phone, and the
   computer's active repertoire too; what you learnt is kept. The book's row
   says how many are left out.
+- **Study log** — on the phone, **Log** (beside White · Both · Black) shows
+  what you studied: the last 30 days as a bar a day (moves reviewed and
+  new), this week's days, moves and time, the days running, and each day by
+  book (Study, its rounds) and chapter (drills): moves reviewed and new, the
+  share right at the first answer, the time (long pauses left out). Kept on
+  the device. A book's row says what was studied today.
+- **Study: the day's rounds go on** — opening Study again the same day goes
+  on with the next round's number, and a round left part-way is taken up
+  where it was (what it still owes of its 45 and 15); the round's end adds
+  the day's totals. Kept on the device.
 - **Phone trainer: ★ Favourites only** — above a book's chapters, shows
   only the chapters you starred (☆); kept on the phone until turned off.
 - **Drill: a move in the Moves tab opens its line** — a move tapped in the

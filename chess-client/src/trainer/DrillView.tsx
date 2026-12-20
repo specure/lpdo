@@ -31,6 +31,7 @@ import DrillBoard, { BRANCH_COLOR, HINT_COLOR } from "./DrillBoard";
 import { DRAW_COLORS } from "../lib/parseAnnotations";
 import MoveStats from "./MoveStats";
 import { outsideNote, rankNew } from "./bookReview";
+import type { LogSession } from "./studyLog";
 
 /** One of one's moves at a position where one's books disagree: the move,
  *  and the books and chapters that play it. */
@@ -65,6 +66,8 @@ interface Props {
    *  the chapter changed where it is kept, and the package in place (its
    *  nodes kept). Absent: not offered. */
   onPromote?: (path: PNode[]) => Promise<void>;
+  /** Where the session's answers are logged (studyLog). */
+  log?: LogSession;
 }
 
 /** own: a move to answer; show: a new move shown, to be played; missed: a
@@ -186,7 +189,7 @@ const fmtEval = (e: Eval) => ("mate" in e
   ? `${e.mate > 0 ? "" : "−"}#${Math.abs(e.mate)}`
   : `${e.cp > 0 ? "+" : e.cp < 0 ? "−" : ""}${(Math.abs(e.cp) / 100).toFixed(2)}`);
 
-export default function DrillView({ chapter, store, onClose, study, conflicts, onPromote }: Props) {
+export default function DrillView({ chapter, store, onClose, study, conflicts, onPromote, log }: Props) {
   const [coverage, setCoverage] = useState(() => drillCoverage());
   const [cut, setCut] = useState(() => drillCut());
   // A study step: the moves it may ask as due (the round's, and the new
@@ -511,6 +514,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
     if (!key || !cards || answered.current.has(key)) return cards ?? {};
     answered.current.add(key);
     if (!metHere.current.has(key)) reviewed.current.add(key);
+    log?.answer(key, correct);
     setTally((t) => (correct ? { ...t, right: t.right + 1 } : { ...t, wrong: t.wrong + 1 }));
     return keep(key, correct ? "right" : "wrong");
   };
@@ -532,6 +536,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
         studyKeys.current.add(key);
         metHere.current.add(key);
         taught.current++;
+        log?.shown(key);
         cs = keep(key, "shown");
         t = { ...today, met: today.met + 1 };
         setToday(t);

@@ -4,7 +4,9 @@
 // docs/design/opening-repertoire.md, "Taking chapters to the phone".
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { hasComments, validate, type LpdoChapter, type PNode } from "../trainer/format";
+import { hasComments, validate, type LpdoChapter, type PNode, type Side } from "../trainer/format";
+import StudyLogView from "../trainer/StudyLogView";
+import { startSession, studiedToday } from "../trainer/studyLog";
 import { promoteInPackage } from "../trainer/promote";
 import { bookReview, chapterReview, type ChapterReview } from "../trainer/bookReview";
 import { buildDrill, cardCounts, drillCoverage, drillCut, type Card } from "../trainer/drill";
@@ -63,8 +65,11 @@ export default function TrainerApp() {
   const [chapters, setChapters] = useState<LpdoChapter[] | null>(null);
   const [cards, setCards] = useState<Record<string, Card>>({});
   const [drilling, setDrilling] = useState<LpdoChapter | null>(null);
+  // A chapter's drill: logged (studyLog), a session a drill.
+  const drillLog = useMemo(() => drilling && startSession({ kind: "drill", book: drilling.book.name, color: drilling.book.color, chapter: drilling.name, chapterId: drilling.chapter.id }), [drilling]);
+  const [logOpen, setLogOpen] = useState(false);
   // The daily review of a book: its steps.
-  const [studying, setStudying] = useState<{ chapters: StudyChapter[]; outside: number } | null>(null);
+  const [studying, setStudying] = useState<{ book: string; color: Side; chapters: StudyChapter[]; outside: number } | null>(null);
   // The server: linked or not, the last sync, a sync going on (its step).
   const [link, setLink] = useState<Link | null>(null);
   const [syncState, setSyncState] = useState<SyncState | null>(null);
@@ -228,6 +233,13 @@ export default function TrainerApp() {
   const backToList = () => { setDrilling(null); setStudying(null); void load(); void runSync(); };
 
   if (scanning) return <ScanView onDone={scanned} onCancel={stopScan} />;
+  if (logOpen) {
+    return (
+      <div className="h-[100dvh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-surface">
+        <StudyLogView onClose={() => setLogOpen(false)} />
+      </div>
+    );
+  }
   if (serverOpen) {
     return <ServerView link={link} onClose={() => setServerOpen(false)}
       onSave={(l) => { void saveLink(l); setLink(l); setServerOpen(false); if (l) void runSync(l); else setNote({ text: "Unlinked from the server" }); }} />;
@@ -237,7 +249,7 @@ export default function TrainerApp() {
   if (drilling) {
     return (
       <div className={screen}>
-        <DrillView chapter={drilling} store={store} conflicts={conflicts} onClose={backToList}
+        <DrillView chapter={drilling} store={store} conflicts={conflicts} onClose={backToList} log={drillLog ?? undefined}
           onPromote={promote && fromServer(drilling) ? (path) => promote(drilling, path) : undefined} />
       </div>
     );
@@ -246,7 +258,7 @@ export default function TrainerApp() {
     const byId = new Map((chapters ?? []).map((c) => [c.chapter.id, c]));
     return (
       <div className={screen}>
-        <StudyRun chapters={studying.chapters} outside={studying.outside} store={store} conflicts={conflicts} onClose={backToList} onPromote={promote}
+        <StudyRun book={studying.book} color={studying.color} chapters={studying.chapters} outside={studying.outside} store={store} conflicts={conflicts} onClose={backToList} onPromote={promote}
           load={async (id) => { const c = byId.get(id); if (!c) throw new Error("That chapter is no longer on this phone."); return c; }} />
       </div>
     );
@@ -271,7 +283,7 @@ export default function TrainerApp() {
     const r = studies.get(bookKey(book, color));
     if (!r) return null;
     return (
-      <button onClick={(e) => { e.stopPropagation(); setStudying({ chapters: r.chapters, outside: r.outside }); }}
+      <button onClick={(e) => { e.stopPropagation(); setStudying({ book, color: color as Side, chapters: r.chapters, outside: r.outside }); }}
         aria-label={`Study: ${r.due} due, ${r.fresh} new`}
         className={`shrink-0 ${chip} ${r.due > 0 || r.fresh > 0 ? "bg-secondary-container text-on-secondary-container" : "text-primary"}`}>
         Study{r.due > 0 || r.fresh > 0 ? ` · ${r.due}/${r.fresh}` : ""}
@@ -445,6 +457,9 @@ export default function TrainerApp() {
                   </button>
                 ))}
               </div>
+              <span className="flex-1" />
+              {/* What was studied, today and the last 30 days. */}
+              <button onClick={() => setLogOpen(true)} className={`${chip} text-primary active:bg-primary/8`}>Log</button>
             </div>
           )}
           <ul className="divide-y divide-outline/30">
@@ -478,6 +493,14 @@ export default function TrainerApp() {
                       {r && <> · {r.total} {r.total === 1 ? "move" : "moves"}</>}
                       {known && <> · <span className="text-success">all known</span></>}
                     </div>
+                    {(() => {
+                      const d = studiedToday(book, color);
+                      return d.rounds + d.reviewed + d.fresh > 0 ? (
+                        <div className="text-label-sm text-on-surface-variant truncate">
+                          Studied today: {d.rounds ? `${d.rounds} ${d.rounds === 1 ? "round" : "rounds"}` : "a round begun"}
+                        </div>
+                      ) : null;
+                    })()}
                   </button>
                   {studyButton(book, color)}
                 </li>

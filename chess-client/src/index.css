@@ -29,6 +29,10 @@
   --color-on-secondary-container: #dbe2f9;
 
   --color-tertiary: #ddbce0;
+  /* Charts' series (the study log): two hues told apart in colour vision
+     deficiency too — checked against the surfaces, dark and light. */
+  --color-chart-1: #338ced;
+  --color-chart-2: #e76624;
   --color-on-tertiary: #402843;
   --color-tertiary-container: #583e5b;
   --color-on-tertiary-container: #fad8fc;
@@ -179,6 +183,8 @@ html, body {
 .light {
   color-scheme: light;
 
+  --color-chart-1: #257de0;
+  --color-chart-2: #f47230;
   --color-primary: #0061a4;
   --color-on-primary: #ffffff;
   --color-primary-container: #d3e3ff;

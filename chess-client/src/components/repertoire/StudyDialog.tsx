@@ -14,6 +14,7 @@ import StudyRun, { type StudyChapter } from "../../trainer/StudyRun";
 export default function StudyDialog({ bookId, onClose }: { bookId: number; onClose: () => void }) {
   const store = useMemo(() => serverCardStore(), []);
   const [chapters, setChapters] = useState<StudyChapter[] | null>(null);
+  const [book, setBook] = useState<{ name: string; color: "white" | "black" } | null>(null);
   const [conflicts, setConflicts] = useState<ConflictIndex | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [outside, setOutside] = useState(0);
@@ -29,6 +30,7 @@ export default function StudyDialog({ bookId, onClose }: { bookId: number; onClo
         const narrowed = all ? await narrowBook(all, cards) : null;
         if (gone) return;
         setConflicts(conflictIndex(cs));
+        if (all) setBook({ name: all.name, color: all.color });
         setOutside(narrowed?.outside ?? 0);
         setChapters(narrowed?.book.chapters.map((c) => ({ id: c.chapter_id, name: c.name, due: c.due, fresh: c.fresh })) ?? []);
       } catch (e) { if (!gone) setError(String(e)); }
@@ -46,7 +48,7 @@ export default function StudyDialog({ bookId, onClose }: { bookId: number; onClo
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40" onClick={onClose}>
       <div className="w-[min(72rem,94vw)] h-[min(48rem,92vh)] rounded-xl overflow-hidden shadow-2xl bg-surface" onClick={(e) => e.stopPropagation()}>
         {chapters ? (
-          <StudyRun chapters={chapters} load={cachedPackage} outside={outside} store={store} conflicts={conflicts} onClose={onClose} />
+          <StudyRun book={book?.name ?? ""} color={book?.color ?? "white"} chapters={chapters} load={cachedPackage} outside={outside} store={store} conflicts={conflicts} onClose={onClose} />
         ) : (
           <div className="h-full flex flex-col items-center justify-center gap-3 px-6 text-body-md text-on-surface-variant">
             {error ? <span className="text-error">{error}</span> : <span>Looking for today's moves…</span>}
