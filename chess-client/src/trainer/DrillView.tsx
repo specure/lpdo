@@ -503,6 +503,13 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
   useEffect(() => {
     if (phase !== "replayEnd" || !learnTest.current || !cards) return;
     const again = learning?.again;
+    // A new stretch's line joins the session's lines (‹ Previous); one
+    // learnt again is one of them already.
+    if (!again && replaying) {
+      const ls = [...lines, { moves: extend(replaying), missed: missedPlies }];
+      setLines(ls);
+      setCursor(ls.length - 1);
+    }
     endLearning();
     if (again || !autoNext) return;
     const t = window.setTimeout(() => startLine(cards, anyLine), 1100);
@@ -689,18 +696,25 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
   const counts = cards ? cardCounts(drill, cards, Date.now()) : null;
   /** A new move where one has learnt another of one's own before, in the
    *  same position — the book's move changed: that move, in SAN. */
+  // The move: one shown, or — a stretch walked through — one's new move
+  // just played; `before`, the moves to its position.
   const knewInstead = useMemo(() => {
-    if (phase !== "show" || !target || !cards) return null;
-    const key = drill.cardOf.get(target);
-    if (!key || key.indexOf(":") < 0) return null;
+    if (!cards) return null;
+    const last = path.length ? path[path.length - 1] : null;
+    const walked = learning && reviewing && last && path.length > learning.start && sideToMove(path) !== color ? last : null;
+    const move = phase === "show" ? target : walked;
+    const before = phase === "show" ? path : path.slice(0, -1);
+    if (!move) return null;
+    const key = drill.cardOf.get(move);
+    if (!key || key.indexOf(":") < 0 || (walked && cards[key])) return null;
     const pos = key.slice(0, key.indexOf(":") + 1);
     const other = Object.entries(cards).find(([k, c]) => k !== key && k.startsWith(pos) && c.right + c.wrong > 0);
     if (!other) return null;
     const uci = other[0].slice(pos.length);
     try {
-      return new Chess(fenAfter(drill, path)).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san;
+      return { was: new Chess(fenAfter(drill, before)).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san, now: move.san };
     } catch { return null; }
-  }, [phase, target, cards, drill, path]);
+  }, [phase, target, cards, drill, path, learning, reviewing, color]);
   const fen = fenAfter(drill, path);
   const promotions = Object.fromEntries((replaying ? replaying.slice(path.length, path.length + 1) : nextMoves(drill, path)).filter((n) => n.uci.length === 5).map((n) => [n.uci.slice(0, 4), n.uci[4]]));
   const s = drill.session;
@@ -997,8 +1011,8 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
             )}
             {/* The book's move here changed (a variation promoted): the one
                 known before is the habit to unlearn. */}
-            {phase === "show" && knewInstead && (
-              <div className="text-body-sm text-tertiary">Changed: the book now plays {target!.san} here — you knew {knewInstead}.</div>
+            {knewInstead && (
+              <div className="text-body-sm text-tertiary">Changed: the book now plays {knewInstead.now} here — you knew {knewInstead.was}.</div>
             )}
             {phase !== "show" && note && (
               <div className={`text-body-sm ${note.tone === "bad" ? "text-on-surface" : note.tone === "good" ? "text-success" : "text-on-surface-variant"}`}>{note.text}</div>
