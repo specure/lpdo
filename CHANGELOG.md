@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on from where you are. The next sync brings the chapter back as the server
   now has it. Offered for chapters synced from your server, while it is
   reached; in the daily Review too.
+- **Phone trainer: chapters taken in or left out** — a book's chapters
+  left out of the active repertoire are listed too, greyed, in the book's
+  order: tick one to take it in, and the sync brings it. Untick a chapter
+  (an introduction, say) to leave it out: it leaves the phone, and the
+  computer's active repertoire too; what you learnt is kept. The book's row
+  says how many are left out.
 - **Drill: a move in the Moves tab opens its line** — a move tapped in the
   book's moves is reviewed, its line, as one tapped in the Tree tab.
 

@@ -14,7 +14,7 @@ import DrillSettings from "../trainer/DrillSettings";
 import ScanView from "./ScanView";
 import ServerView from "./ServerView";
 import { cardStore, deleteChapter, keepData, listChapters, loadPrefs, saveChapter, savePrefs, type Prefs } from "./db";
-import { conflictMap, loadLink, promoteOnServer, loadSyncState, saveLink, shareSettingsFromPhone, sync, syncingCardStore, type Link, type SyncState } from "./sync";
+import { setChapterActive, conflictMap, loadLink, promoteOnServer, loadSyncState, saveLink, shareSettingsFromPhone, sync, syncingCardStore, type Link, type SyncState } from "./sync";
 
 const syncedAt = (iso: string | null) => {
   if (!iso) return "";
@@ -152,6 +152,22 @@ export default function TrainerApp() {
     }
   }
 
+  // A chapter being taken in or left out (its id), on the server, then synced.
+  const [switching, setSwitching] = useState<number | null>(null);
+  async function setActive(id: number, name: string, active: boolean) {
+    if (!link || switching != null || syncing) return;
+    if (!active && !window.confirm(`Leave “${name}” out of your active repertoire? It leaves this phone, and is left out on the computer too. What you have learnt is kept.`)) return;
+    setSwitching(id);
+    try {
+      await setChapterActive(link, id, active);
+      await runSync();
+    } catch (e) {
+      setNote({ text: `Not changed: ${e instanceof Error ? e.message : String(e)}`, error: true });
+    } finally {
+      setSwitching(null);
+    }
+  }
+
   async function remove(c: LpdoChapter) {
     if (!window.confirm(`Remove “${c.name}” from this phone? What you have learnt is kept, should you add it again.`)) return;
     await deleteChapter(c);
@@ -269,11 +285,36 @@ export default function TrainerApp() {
           className={`shrink-0 w-10 h-10 rounded-full text-title-md active:bg-on-surface/8 ${favourites.has(c.chapter.id) ? "text-warning" : "text-on-surface-variant"}`}>
           {favourites.has(c.chapter.id) ? "★" : "☆"}
         </button>
-        <button onClick={() => void remove(c)} aria-label={`Remove ${c.name}`}
-          className="shrink-0 w-10 h-10 rounded-full text-on-surface-variant active:bg-on-surface/8">✕</button>
+        {link && fromServer(c)
+          ? activeBox(c.chapter.id, c.name, true)
+          : <button onClick={() => void remove(c)} aria-label={`Remove ${c.name}`}
+              className="shrink-0 w-10 h-10 rounded-full text-on-surface-variant active:bg-on-surface/8">✕</button>}
       </li>
     );
   };
+  /** In the active repertoire (and so on this phone), or left out: ticked
+   *  or not, the tick changing it on the server. */
+  const activeBox = (id: number, name: string, on: boolean) => (
+    <label className="shrink-0 w-10 h-10 flex items-center justify-center" title={on ? "On this phone: untick to leave it out" : "Tick to take it in"}>
+      {switching === id
+        ? <span className="text-on-surface-variant">…</span>
+        : <input type="checkbox" checked={on} disabled={switching != null || !!syncing}
+            onChange={(e) => void setActive(id, name, e.target.checked)}
+            aria-label={on ? `Leave ${name} out` : `Take ${name} in`} className="w-5 h-5 accent-primary" />}
+    </label>
+  );
+  /** A chapter of the book left out of the active repertoire: not on this
+   *  phone, listed to be taken in. */
+  const offRow = (o: SyncState["off"][number]) => (
+    <li key={`off-${o.id}`} className="flex items-center gap-2">
+      <div className="flex-1 min-w-0 px-2 py-2.5">
+        <div className="text-body-lg truncate text-on-surface-variant">{o.name}</div>
+        <div className="text-label-sm text-on-surface-variant truncate">Not on this phone — tick it to take it in</div>
+      </div>
+      <span className="shrink-0 w-10" />
+      {activeBox(o.id, o.name, false)}
+    </li>
+  );
   return (
     <div className="min-h-[100dvh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-surface text-on-surface flex flex-col">
       <header className="px-4 py-3 flex items-center gap-3 border-b border-outline/40">
@@ -338,7 +379,15 @@ export default function TrainerApp() {
             {open.color && studyButton(open.title, open.color)}
           </div>
           <ul className="divide-y divide-outline/30">
-            {open.chapters.map((c) => chapterRow(c, !open.color))}
+            {(() => {
+              // The book's chapters left out, among the others in the book's order.
+              const off = open.color && link ? (syncState?.off ?? []).filter((o) => o.book === open.title && o.color === open.color) : [];
+              const rows = [
+                ...open.chapters.map((c) => ({ ord: c.chapter.ord ?? Infinity, row: () => chapterRow(c, !open.color) })),
+                ...off.map((o) => ({ ord: o.ord, row: () => offRow(o) })),
+              ];
+              return (off.length ? rows.sort((a, b) => a.ord - b.ord) : rows).map((r) => r.row());
+            })()}
           </ul>
         </>) : (<>
           {/* The books: one colour's or both. */}
@@ -382,6 +431,7 @@ export default function TrainerApp() {
                     </div>
                     <div className="text-label-md mt-0.5 truncate text-on-surface-variant">
                       {cs.length} {cs.length === 1 ? "chapter" : "chapters"}
+                      {(() => { const off = link ? (syncState?.off ?? []).filter((o) => o.book === book && o.color === color).length : 0; return off ? <> ({off} left out)</> : null; })()}
                       {r && <> · {r.total} {r.total === 1 ? "move" : "moves"}</>}
                       {known && <> · <span className="text-success">all known</span></>}
                     </div>

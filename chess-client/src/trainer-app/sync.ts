@@ -33,13 +33,16 @@ export interface SyncState {
   chapters: Record<number, string>;
   /** The active books: their learning chapter, for the review. */
   books: { id: number; name: string; color: Side; learning_chapter_id: number | null }[];
+  /** The active books' chapters left out of the active repertoire (not on
+   *  the phone): listed, to be taken in. */
+  off: { id: number; name: string; ord: number; book: string; color: Side }[];
   /** Where one's books disagree, for the drill. */
   conflicts: { position: string; moves: OtherMove[] }[];
   /** The settings changed here while the server was not reached. */
   settingsDirty: boolean;
 }
 
-const EMPTY: SyncState = { imported: false, at: null, summary: null, chapters: {}, books: [], conflicts: [], settingsDirty: false };
+const EMPTY: SyncState = { imported: false, at: null, summary: null, chapters: {}, books: [], off: [], conflicts: [], settingsDirty: false };
 
 export const loadLink = () => getMeta<Link>("server");
 export const saveLink = (l: Link | null) => putMeta("server", l);
@@ -166,6 +169,8 @@ export async function sync(link: Link, onStep?: (what: string) => void): Promise
   }
   // 6. The books' learning chapters, and where they disagree.
   state.books = books.map((b) => ({ id: b.id, name: b.name, color: b.color, learning_chapter_id: b.learning_chapter_id ?? null }));
+  state.off = books.flatMap((b) => b.chapters.filter((c) => !c.active && !c.model)
+    .map((c) => ({ id: c.id, name: c.name, ord: c.ord, book: b.name, color: b.color })));
   state.conflicts = (await call<{ position: string; moves: OtherMove[] }[]>(link, "/drill/conflicts").catch(() => []))
     .map((c) => ({ position: c.position, moves: c.moves }));
   state.at = new Date().toISOString();
@@ -197,6 +202,13 @@ export async function promoteOnServer(link: Link, chapterId: number, sans: strin
   if (done === "missing") throw new Error("The chapter on the server no longer has this line — sync, and try again.");
   if (done === "already") return;
   await call(link, `/repertoire/chapters/${chapterId}/moves`, { method: "PUT", body: { moves: serializeMovetext(game) } });
+}
+
+/** A chapter taken into the active repertoire, or left out of it — on the
+ *  server, for the computer too; the next sync brings it to the phone, or
+ *  takes it off. */
+export async function setChapterActive(link: Link, chapterId: number, active: boolean): Promise<void> {
+  await call(link, `/repertoire/chapters/${chapterId}`, { method: "PUT", body: { active } });
 }
 
 /** The disagreements, as the drill takes them. */
