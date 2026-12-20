@@ -26,8 +26,10 @@ import MergeChaptersDialog from "./repertoire/MergeChaptersDialog";
 import DrillDialog from "./repertoire/DrillDialog";
 import ReviewDialog from "./repertoire/ReviewDialog";
 import ConflictsDialog from "./repertoire/ConflictsDialog";
-import { getDrillConflicts, getDrillToday, type BookToday, type Conflict, type DrillToday } from "../lib/drillServer";
-import { dayStart } from "../trainer/drill";
+import { forgetPackages, narrowBook } from "../lib/bookReviewDesk";
+import { outsideNote } from "../trainer/bookReview";
+import { getDrillConflicts, getDrillToday, serverCardStore, type BookToday, type Conflict, type DrillToday } from "../lib/drillServer";
+import { dayStart, drillCoverage, drillCut } from "../trainer/drill";
 import SendToPhoneDialog from "./repertoire/SendToPhoneDialog";
 import { chapterPackage } from "../lib/practicePackage";
 import RenameChaptersDialog from "./repertoire/RenameChaptersDialog";
@@ -327,6 +329,29 @@ export default function RepertoirePage({ onOpenGame, open, onOpened }: Props) {
 
   const book = books?.find((b) => b.id === selectedBook) ?? null;
 
+  // The open book's figures for today narrowed to the drill's lines (as its
+  // review asks them): the server counts every main line. Until they are
+  // ready, the book's Review shows no counts.
+  const [narrowed, setNarrowed] = useState<{ id: number; today: BookToday; outside: number } | null>(null);
+  useEffect(() => forgetPackages(), [books, drillReload]);
+  useEffect(() => {
+    const all = drillToday?.books.find((b) => b.book_id === book?.id);
+    if (!all) { setNarrowed(null); return; }
+    let gone = false;
+    void (async () => {
+      try {
+        const r = await narrowBook(all, await serverCardStore().all());
+        if (!gone) setNarrowed({ id: all.book_id, today: r.book, outside: r.outside });
+      } catch { if (!gone) setNarrowed(null); }
+    })();
+    return () => { gone = true; };
+  }, [drillToday, book?.id]);
+  const bookToday = (id: number): BookToday | null => {
+    if (narrowed?.id === id) return narrowed.today;
+    const all = drillToday?.books.find((b) => b.book_id === id);
+    return all ? { ...all, due: 0, chapters: all.chapters.map((c) => ({ ...c, due: 0 })) } : null;
+  };
+
   // A new empty chapter goes on the board, its name ready to change. Only
   // once the books are read again: before, the chapter was not among them,
   // and was dropped as gone the moment it was put on the board.
@@ -597,7 +622,8 @@ export default function RepertoirePage({ onOpenGame, open, onOpened }: Props) {
           <ChaptersList f2Here={f2Chapters} arrowsHere={arrowsChapters}
             book={{ ...book, chapters: chaptersOf(book) }} busy={busy} current={chapterId}
             drill={{
-              today: drillToday?.books.find((b) => b.book_id === book.id) ?? null,
+              today: bookToday(book.id),
+              outside: narrowed?.id === book.id ? narrowed.outside : 0,
               learning: book.learning_chapter_id ?? null,
               conflicts: conflicts.filter((c) => c.moves.some((m) => m.sources.some((x) => x.book_id === book.id))).length,
               onReview: () => setReviewing(book.id),
@@ -1195,7 +1221,7 @@ function ChaptersList({ book, busy, current, onPick, bookPicked, onPickBook, onM
    *  chapter, how many positions its moves disagree with another active
    *  book's (or chapter's); the review started, the conflicts shown, the
    *  learning chapter set (null: none). */
-  drill?: { today: BookToday | null; learning: number | null; conflicts: number; onReview: () => void; onConflicts: () => void; onLearn: (id: number | null) => void };
+  drill?: { today: BookToday | null; outside?: number; learning: number | null; conflicts: number; onReview: () => void; onConflicts: () => void; onLearn: (id: number | null) => void };
   /** Which list: the chapters, or — with their own heading and commands —
    *  the model games (`book.chapters` holds the one or the other). */
   kind?: "chapters" | "models" | "reference";
@@ -1435,7 +1461,7 @@ function ChaptersList({ book, busy, current, onPick, bookPicked, onPickBook, onM
               </button>
             )}
             <button onClick={drill.onReview} className={drill.today.due > 0 ? tonal : plain}
-              title={`Today's review: the moves due across the book (${drill.today.due}), chapter after chapter, then new moves from the learning chapter${drill.learning == null ? " (none chosen yet: ⋯ → Learn new moves from this chapter)" : ""}`}>
+              title={`Today's review: the moves due across the book on your drill's lines (${drill.today.due}), chapter after chapter, then new moves from the learning chapter${drill.learning == null ? " (none chosen yet: ⋯ → Learn new moves from this chapter)" : ""}${drill.outside ? `\n${outsideNote(drill.outside, drillCoverage(), drillCut())}` : ""}`}>
               Review{drill.today.due > 0 ? ` · ${drill.today.due}` : ""}
             </button>
           </>)}

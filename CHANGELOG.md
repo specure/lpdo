@@ -19,6 +19,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   book's moves is reviewed, its line, as one tapped in the Tree tab.
 
 ### Changed
+- **Daily review: on your lines** — a book's review asked every main line of
+  each chapter, whatever **Lines** and **Cut rare ends** said (only the
+  learning chapter followed them), and counted its moves due the same way.
+  It now follows them in every chapter, as a chapter's drill does, and so do
+  the counts ("Review · 23", each chapter's moves due), on the phone and on
+  the computer. A move due only on a line your settings leave out keeps its
+  schedule but is not asked: the review says how many ("3 moves due outside
+  your lines (80%, rare ends cut) are not asked — raise Lines …"), in its
+  Session tab and at its end, and on the computer in the Review button's
+  tip. On the computer the counts take a moment after a book opens: its
+  chapters with moves due are read to count them.
 - **Drill: Review stays where you are** — at the end of a line (or anywhere
   in a test), **Review** starts at the position on the board instead of going
   back to the start; ⏮ and ◀ go back.

@@ -1,14 +1,15 @@
 // The daily review's run (#327), shared by the desktop and the phone: the
-// steps — a book's chapters with moves due, in the book's order (every main
-// line, only the moves due), then its learning chapter with the day's new
-// moves — each one's drill in turn, and the end. Where the steps come from
-// is the caller's: the server's counts on the desktop, the phone's own
-// cards on the phone.
+// steps — a book's chapters with moves due, in the book's order (on the
+// drill's lines, as Lines and Cut rare ends set them; only the moves due),
+// then its learning chapter with the day's new moves — each one's drill in
+// turn, and the end. The steps are counted on the same lines (bookReview),
+// by the caller: on the desktop and on the phone alike.
 
 import { useEffect, useState, type ReactNode } from "react";
 import type { LpdoChapter, PNode } from "./format";
-import type { CardStore } from "./drill";
 import DrillView, { type OtherMove } from "./DrillView";
+import { outsideNote } from "./bookReview";
+import { drillCoverage, drillCut, type CardStore } from "./drill";
 
 export interface ReviewStep { chapterId: number; name: string; learn: boolean }
 
@@ -27,7 +28,7 @@ export function reviewSteps(
   return [...due, ...learn];
 }
 
-export default function ReviewRun({ steps, load, store, conflicts, onClose, noLearning, onPromote }: {
+export default function ReviewRun({ steps, load, store, conflicts, onClose, noLearning, onPromote, outside }: {
   steps: ReviewStep[];
   /** A step's chapter, as a practice package. */
   load: (chapterId: number) => Promise<LpdoChapter>;
@@ -38,6 +39,9 @@ export default function ReviewRun({ steps, load, store, conflicts, onClose, noLe
   noLearning?: ReactNode;
   /** One's move made the main one in a step's chapter (see DrillView). */
   onPromote?: (chapter: LpdoChapter, path: PNode[]) => Promise<void>;
+  /** The book's moves due only on lines Lines and Cut rare ends leave out:
+   *  not asked, told (see bookReview). */
+  outside?: number;
 }) {
   const [at, setAt] = useState(0);
   const [pkg, setPkg] = useState<LpdoChapter | null>(null);
@@ -61,6 +65,7 @@ export default function ReviewRun({ steps, load, store, conflicts, onClose, noLe
           label: `Review · ${step.learn ? "learning" : "chapter"} ${at + 1} of ${steps.length}`,
           onNext: () => setAt((i) => i + 1),
           nextLabel: last ? "Finish the review" : `Next: ${steps[at + 1].name} ›`,
+          outside,
         }} />
     );
   }
@@ -72,6 +77,7 @@ export default function ReviewRun({ steps, load, store, conflicts, onClose, noLe
           <div className="flex flex-col items-center gap-2 max-w-md">
             <span className="text-title-md text-on-surface">{steps.length ? "Today's review is done." : "Nothing is due in this book today."}</span>
             {noLearning}
+            {outsideNote(outside ?? 0, drillCoverage(), drillCut()) && <span className="text-body-sm">{outsideNote(outside ?? 0, drillCoverage(), drillCut())}</span>}
           </div>
         )}
       <button onClick={onClose} className="h-8 px-3 rounded-full text-label-md text-primary hover:bg-primary/8">Close</button>

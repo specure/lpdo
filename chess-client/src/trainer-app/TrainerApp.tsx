@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasComments, validate, type LpdoChapter, type PNode } from "../trainer/format";
 import { promoteInPackage } from "../trainer/promote";
+import { bookReview, chapterReview, type ChapterReview } from "../trainer/bookReview";
 import { buildDrill, cardCounts, drillCoverage, drillCut, newPerDay, newToday, type Card } from "../trainer/drill";
 import DrillView from "../trainer/DrillView";
 import ReviewRun, { reviewSteps, type ReviewStep } from "../trainer/ReviewRun";
@@ -62,7 +63,7 @@ export default function TrainerApp() {
   const [cards, setCards] = useState<Record<string, Card>>({});
   const [drilling, setDrilling] = useState<LpdoChapter | null>(null);
   // The daily review of a book: its steps.
-  const [reviewing, setReviewing] = useState<ReviewStep[] | null>(null);
+  const [reviewing, setReviewing] = useState<{ steps: ReviewStep[]; outside: number } | null>(null);
   // The server: linked or not, the last sync, a sync going on (its step).
   const [link, setLink] = useState<Link | null>(null);
   const [syncState, setSyncState] = useState<SyncState | null>(null);
@@ -161,34 +162,29 @@ export default function TrainerApp() {
   const conflicts = useMemo(() => (syncState ? conflictMap(syncState) : undefined), [syncState]);
   // Each chapter's figures, worked out once per load (not on every render —
   // a sync renders at each step): its drill's moves due, new and in all, and
-  // the cards on all its main lines, for the review.
+  // its part in the review (on the same lines).
   const figures = useMemo(() => {
-    const out = new Map<number, { n: ReturnType<typeof cardCounts>; all: Set<string> }>();
+    const out = new Map<number, { n: ReturnType<typeof cardCounts>; review: ChapterReview }>();
     const now = Date.now();
     for (const c of chapters ?? []) {
-      out.set(c.chapter.id, { n: cardCounts(buildDrill(c, coverage, cut), cards, now), all: new Set(buildDrill(c, 1, false).cardOf.values()) });
+      out.set(c.chapter.id, { n: cardCounts(buildDrill(c, coverage, cut), cards, now), review: chapterReview(c, cards, now, coverage, cut) });
     }
     return out;
   }, [chapters, cards, coverage, cut]);
-  // Each book's review: its moves due today (each card once, every main line)
-  // and its steps — the chapters with moves due, then the learning chapter.
+  // Each book's review: its moves due today (each card once, on the drill's
+  // lines), those due only on lines left out, and its steps — the chapters
+  // with moves due, then the learning chapter.
   const reviews = useMemo(() => {
-    const out = new Map<string, { due: number; steps: ReviewStep[]; learning: boolean }>();
+    const out = new Map<string, { due: number; outside: number; steps: ReviewStep[]; learning: boolean }>();
     if (!chapters) return out;
-    const now = Date.now();
     const t = newToday(), perDay = newPerDay();
     const newLeft = perDay === 0 || t.met < perDay + t.extra;
     for (const { book, color, chapters: cs } of byBook(chapters)) {
       const learningId = syncState?.books.find((b) => b.name === book && b.color === color)?.learning_chapter_id ?? null;
-      const dueKeys = new Set<string>();
-      const rows = cs.map((c) => {
-        const f = figures.get(c.chapter.id);
-        let due = 0;
-        for (const k of f?.all ?? []) if (cards[k] && cards[k].due <= now) { due++; dueKeys.add(k); }
-        const fresh = c.chapter.id === learningId ? f?.n.fresh ?? 0 : 0;
-        return { id: c.chapter.id, name: c.name, due, fresh };
-      });
-      out.set(`${book}\u0000${color}`, { due: dueKeys.size, steps: reviewSteps(rows, learningId, newLeft), learning: learningId != null });
+      const parts = cs.flatMap((c) => figures.get(c.chapter.id)?.review ?? []);
+      const rows = parts.map((r) => ({ id: r.id, name: r.name, due: r.due, fresh: r.id === learningId ? r.fresh : 0 }));
+      const { due, outside } = bookReview(parts);
+      out.set(`${book}\u0000${color}`, { due, outside, steps: reviewSteps(rows, learningId, newLeft), learning: learningId != null });
     }
     return out;
   }, [chapters, cards, syncState, figures]);
@@ -225,7 +221,7 @@ export default function TrainerApp() {
     const byId = new Map((chapters ?? []).map((c) => [c.chapter.id, c]));
     return (
       <div className={screen}>
-        <ReviewRun steps={reviewing} store={store} conflicts={conflicts} onClose={backToList} onPromote={promote}
+        <ReviewRun steps={reviewing.steps} outside={reviewing.outside} store={store} conflicts={conflicts} onClose={backToList} onPromote={promote}
           load={async (id) => { const c = byId.get(id); if (!c) throw new Error("That chapter is no longer on this phone."); return c; }}
           noLearning={<span>New moves come from the book's learning chapter: choose one on the computer, in the chapter's ⋯ menu.</span>} />
       </div>
@@ -247,7 +243,7 @@ export default function TrainerApp() {
     const r = reviews.get(bookKey(book, color));
     if (!r) return null;
     return (
-      <button onClick={(e) => { e.stopPropagation(); setReviewing(r.steps); }}
+      <button onClick={(e) => { e.stopPropagation(); setReviewing({ steps: r.steps, outside: r.outside }); }}
         className={`shrink-0 ${chip} ${r.due > 0 ? "bg-secondary-container text-on-secondary-container" : "text-primary"}`}>
         Review{r.due > 0 ? ` · ${r.due}` : ""}
       </button>
