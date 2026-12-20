@@ -74,8 +74,8 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "reference", label: "Moves" }, { id: "session", label: "Session" },
 ];
 const TAB_KEY = "lpdoDrillTab";
-/** After a line without a miss: on to the next by itself (▶), or a stop at
- *  its end as after a miss (⏸). Kept per device. */
+/** At a line's end: on to the next by itself (▶), or a stop there — test
+ *  it again, review it, or the next (⏸). Kept per device. */
 const AUTO_NEXT_KEY = "lpdoDrillAutoNext";
 const readAutoNext = (): boolean => { try { return localStorage.getItem(AUTO_NEXT_KEY) !== "0"; } catch { return true; } };
 const readTab = (): Tab => { try { const v = localStorage.getItem(TAB_KEY); return TABS.some((t) => t.id === v) ? (v as Tab) : "line"; } catch { return "line"; } };
@@ -427,9 +427,9 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, path]);
 
-  // The drill's line done: it joins the session's lines, to come back to;
-  // with a miss, or the drill paused (⏸), it waits — test it again, review
-  // it, or the next; else the next one, after a moment.
+  // The drill's line done: it joins the session's lines, to come back to
+  // (‹ Previous); with the drill paused (⏸) it waits — test it again, review
+  // it, or the next; else (▶) the next one, after a moment, a miss or none.
   useEffect(() => {
     if (phase !== "lineDone" || !cards) return;
     // On to its end — where the run stopped (nothing further due) the
@@ -437,7 +437,7 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
     const ls = [...lines, { moves: extend(path), missed: missedPlies }];
     setLines(ls);
     setCursor(ls.length - 1);
-    if (missedPlies.length || !autoNext) { setPhase("lineEnd"); return; }
+    if (!autoNext) { setPhase("lineEnd"); return; }
     const t = window.setTimeout(() => startLine(cards, anyLine), 1100);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -751,7 +751,7 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
               </div>
               <button onClick={nextLine} disabled={!canNext} className={tool} title="The line after this one; after the last, a new line">Next ›</button>
               <button onClick={toggleAutoNext} aria-pressed={autoNext}
-                title={autoNext ? "On to the next line by itself after a line without a miss — tap to stop at the end of every line" : "Stopping at the end of every line — tap to go on by itself after a line without a miss"}
+                title={autoNext ? "On to the next line by itself at a line's end — tap to stop at the end of every line" : "Stopping at the end of every line — tap to go on to the next by itself"}
                 aria-label={autoNext ? "Going on to the next line by itself" : "Stopping at the end of every line"}
                 className="shrink-0 w-8 h-8 inline-flex items-center justify-center rounded-md text-primary hover:bg-primary/8">
                 <svg viewBox="0 0 24 24" className="w-5 h-5 fill-current" aria-hidden="true"><path d={STEP_ICONS[autoNext ? "play" : "pause"]} /></svg>
