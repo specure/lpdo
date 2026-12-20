@@ -419,7 +419,6 @@ export default function TrainerApp() {
                       {favouriteChapters.length} {favouriteChapters.length === 1 ? "chapter" : "chapters"}, of every book
                     </span>
                   </span>
-                  <span className="shrink-0 text-title-md text-on-surface-variant">›</span>
                 </button>
               </li>
             )}
@@ -429,7 +428,7 @@ export default function TrainerApp() {
               const r = studies.get(bookKey(book, color));
               const known = !r || r.due + r.fresh === 0;
               return (
-                <li key={bookKey(book, color)} className="flex items-center gap-2">
+                <li key={bookKey(book, color)} className="flex items-center gap-2 pr-2">
                   <button onClick={() => setOpenBook(bookKey(book, color))} className="flex-1 min-w-0 text-left px-2 py-3 active:bg-on-surface/8 rounded-md">
                     <div className="text-body-lg truncate">
                       <span className="font-semibold">{book}</span>
@@ -443,7 +442,6 @@ export default function TrainerApp() {
                     </div>
                   </button>
                   {studyButton(book, color)}
-                  <span aria-hidden className="shrink-0 pr-2 text-title-md text-on-surface-variant">›</span>
                 </li>
               );
             })}
