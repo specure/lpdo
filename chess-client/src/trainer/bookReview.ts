@@ -4,8 +4,8 @@
 // settings now leave out keeps its schedule but is not asked: counted apart
 // (`outside`), to be told.
 
-import { buildDrill, cardCounts, type Card } from "./drill";
-import type { LpdoChapter } from "./format";
+import { buildDrill, cardCounts, type Card, type Drill } from "./drill";
+import type { LpdoChapter, PNode, Stats } from "./format";
 
 /** One chapter's part in the review. */
 export interface ChapterReview {
@@ -59,24 +59,67 @@ export function outsideNote(outside: number, coverage: number, cut: boolean): st
 }
 
 /** A step of a book's study round: a chapter's drill asking only `keys`
- *  (its share of the round's moves due), or — `learn` — teaching its new
- *  moves. */
-export interface StudyStep { chapterId: number; name: string; learn: boolean; keys?: Set<string> }
+ *  (its share of the round's moves due), or — `learn` — teaching `newKeys`,
+ *  in that order. */
+export interface StudyStep { chapterId: number; name: string; learn: boolean; keys?: Set<string>; newKeys?: string[] }
+
+/** A new move of one's own, ranked. */
+export interface NewMove { key: string; chapterId: number; name: string }
+
+/** The new moves on the drills' lines (`drills`: a book's chapters in the
+ *  book's order, or one chapter), in the order to learn them: the position
+ *  with the most games in the database first, whichever chapter it is in —
+ *  the earlier in its line, then the earlier in the book, among equals — but
+ *  never a move before a new move of one's own on the way to it. A move in
+ *  several chapters comes once, in the first that has it. A position without
+ *  figures (a chapter not analysed) counts no games. */
+export function rankNew(drills: Drill[], cards: Record<string, Card>): NewMove[] {
+  interface Item extends NewMove { games: number; ply: number; seq: number; before: string | null }
+  const items = new Map<string, Item>();
+  let seq = 0;
+  for (const d of drills) {
+    const { chapter } = d;
+    const walk = (level: PNode[], stats: Stats | undefined, ply: number, before: string | null) => {
+      for (const n of level) {
+        if (!d.inSession.has(n)) continue;
+        const key = d.cardOf.get(n);
+        let next = before;
+        if (key && !cards[key]) {
+          if (!items.has(key)) items.set(key, { key, chapterId: chapter.chapter.id, name: chapter.name, games: stats?.games ?? 0, ply, seq: seq++, before });
+          next = key;
+        }
+        walk(n.children, n.stats, ply + 1, next);
+      }
+    };
+    walk(chapter.tree, chapter.start.stats, 0, null);
+  }
+  const ranked = [...items.values()].sort((a, b) => b.games - a.games || a.ply - b.ply || a.seq - b.seq);
+  const out: NewMove[] = [];
+  const placed = new Set<string>();
+  const place = (it: Item) => {
+    if (placed.has(it.key)) return;
+    placed.add(it.key);
+    const pre = it.before ? items.get(it.before) : undefined;
+    if (pre) place(pre);
+    out.push({ key: it.key, chapterId: it.chapterId, name: it.name });
+  };
+  for (const it of ranked) place(it);
+  return out;
+}
 
 /** A round of a book's study (`pkgs`: its chapters, in the book's order):
  *  up to `quota` of the moves due on the drill's lines, the most overdue
  *  first — each card once, asked in the first chapter that has it; by
- *  chapter, the one with the most overdue move first — then the chapters
- *  with new moves on their lines, in the book's order. */
-export function planRound(pkgs: LpdoChapter[], cards: Record<string, Card>, now: number, coverage: number, cut: boolean, quota: number): StudyStep[] {
+ *  chapter, the one with the most overdue move first — then up to
+ *  `newQuota` new moves, in the order to learn them (rankNew): each run of
+ *  them in one chapter a step. */
+export function planRound(pkgs: LpdoChapter[], cards: Record<string, Card>, now: number, coverage: number, cut: boolean, quota: number, newQuota = Infinity): StudyStep[] {
   const owner = new Map<string, LpdoChapter>();
-  const learn: StudyStep[] = [];
-  for (const c of pkgs) {
-    const drill = buildDrill(c, coverage, cut);
+  const drills = pkgs.map((c) => buildDrill(c, coverage, cut));
+  for (const drill of drills) {
     for (const k of drill.cardOf.values()) {
-      if (cards[k] && cards[k].due <= now && !owner.has(k)) owner.set(k, c);
+      if (cards[k] && cards[k].due <= now && !owner.has(k)) owner.set(k, drill.chapter);
     }
-    if (cardCounts(drill, cards, now).fresh > 0) learn.push({ chapterId: c.chapter.id, name: c.name, learn: true });
   }
   const due = [...owner.keys()].sort((a, b) => cards[a].due - cards[b].due).slice(0, quota);
   const byChapter = new Map<number, StudyStep>();
@@ -85,6 +128,12 @@ export function planRound(pkgs: LpdoChapter[], cards: Record<string, Card>, now:
     let s = byChapter.get(c.chapter.id);
     if (!s) byChapter.set(c.chapter.id, s = { chapterId: c.chapter.id, name: c.name, learn: false, keys: new Set() });
     s.keys!.add(k);
+  }
+  const learn: StudyStep[] = [];
+  for (const m of rankNew(drills, cards).slice(0, newQuota)) {
+    const last = learn[learn.length - 1];
+    if (last && last.chapterId === m.chapterId) last.newKeys!.push(m.key);
+    else learn.push({ chapterId: m.chapterId, name: m.name, learn: true, newKeys: [m.key] });
   }
   return [...byChapter.values(), ...learn];
 }

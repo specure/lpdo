@@ -23,7 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   phone and on the computer) drills its active chapters as one, round by
   round: up to three times **New a day** of your moves due (45 at 15 a day),
   the most overdue first across the chapters, then up to **New a day** new
-  moves, chapter after chapter in the book's order. After a round: enough
+  moves, the position with the most games in the database first, across the
+  chapters (never a move before a new move of yours on the way to it; a
+  chapter's own drill teaches its new moves in the same order). After a round: enough
   for today, or **Another round**. The button shows the book's moves due and
   new ("Study · 23/15"); in a study the Session tab shows the round's
   progress and the book's totals. A book shows its moves in all, each once (on

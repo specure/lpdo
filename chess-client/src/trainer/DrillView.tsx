@@ -30,7 +30,7 @@ import {
 import DrillBoard, { BRANCH_COLOR, HINT_COLOR } from "./DrillBoard";
 import { DRAW_COLORS } from "../lib/parseAnnotations";
 import MoveStats from "./MoveStats";
-import { outsideNote } from "./bookReview";
+import { outsideNote, rankNew } from "./bookReview";
 
 /** One of one's moves at a position where one's books disagree: the move,
  *  and the books and chapters that play it. */
@@ -43,13 +43,14 @@ interface Props {
   /** A step of a book's study (StudyRun): on the session's lines (Lines
    *  and Cut rare ends, as a chapter's drill), only the moves due among
    *  `keys` (the round's share of them in this chapter) — or, where
-   *  `learn`, up to `newCap` new moves, and those met here asked again.
+   *  `learn`, the new moves `newKeys` in that order, and those met here
+   *  asked again.
    *  `label`: where the study is ("Study · round 1 · review 2 of 4");
    *  `onNext`: on to the next step, with what this one did — offered once
    *  it is done, taken by itself with Auto on; `outside`: the book's moves
    *  due only on lines the settings leave out, not asked — told. */
   study?: {
-    learn: boolean; keys?: Set<string>; newCap?: number; label: string;
+    learn: boolean; keys?: Set<string>; newKeys?: string[]; label: string;
     onNext?: (done: { reviewed: number; fresh: number }) => void; nextLabel?: string; outside?: number;
     /** The round: which, what its steps before this one did, the moves due
      *  it asks and the new ones it takes (Infinity: no limit). */
@@ -252,17 +253,29 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
   const color = drill.color;
   const budget = perDay === 0 ? Infinity : perDay + today.extra;
   const allowed = (t: NewToday = today, any = anyLine) => (study
-    ? any || (study.learn && taught.current < (study.newCap ?? Infinity))
+    ? any || study.learn
     : any || perDay === 0 || t.met < perDay + t.extra);
-  /** The cards as the step sees them: in a study, a move due that is not
-   *  the step's to ask is as one not due (played by itself on the way). */
-  const asked = (cs: Record<string, Card>): Record<string, Card> => {
-    if (!study) return cs;
+  // The new moves in the order to learn them: a study step's, or the
+  // chapter's own — the position with the most games first (rankNew), as
+  // the cards stood when the drill began.
+  const newOrder = useMemo(() => (study ? study.newKeys ?? [] : rankNew([drill], cards ?? {}).map((m) => m.key)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [drill, cards === null]);
+  /** The cards as the drill sees them. In a study, a move due that is not
+   *  the step's to ask is as one not due (played by itself on the way); with
+   *  `news`, only the next new move in the order is new — the others are
+   *  as known and not due, played by themselves until their turn. */
+  const asked = (cs: Record<string, Card>, news: boolean): Record<string, Card> => {
     const now = Date.now();
+    const next = news ? newOrder.find((k) => !cs[k]) : undefined;
     let out: Record<string, Card> | null = null;
     for (const k of drill.cardOf.values()) {
       const c = cs[k];
-      if (c && c.due <= now && !studyKeys.current.has(k)) (out ??= { ...cs })[k] = { ...c, due: Infinity };
+      if (c) {
+        if (study && c.due <= now && !studyKeys.current.has(k)) (out ??= { ...cs })[k] = { ...c, due: Infinity };
+      } else if (news && k !== next) {
+        (out ??= { ...cs })[k] = { box: 0, due: Infinity, right: 0, wrong: 0, last: 0 };
+      }
     }
     return out ?? cs;
   };
@@ -272,7 +285,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
    *  shown where never met, played by itself where known and not due (all
    *  asked when every line counts). Reviewed: nothing until a step. */
   const phaseAt = (p: PNode[], all: Record<string, Card>, any: boolean, t: NewToday, rp: PNode[] | null, rv = reviewing): { phase: Phase; target: PNode | null } => {
-    const cs = asked(all);
+    const cs = asked(all, !rp && !any);
     if (rp) {
       if (p.length >= rp.length) return { phase: "replayEnd", target: null };
       const move = rp[p.length];
@@ -443,7 +456,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
     }
     if (phase === "opponent") {
       const t = window.setTimeout(() => {
-        const pick = opponentMove(drill, path, asked(cards), Date.now(), anyLine, allowed());
+        const pick = opponentMove(drill, path, asked(cards, !anyLine), Date.now(), anyLine, allowed());
         if (!pick) { setPhase("lineDone"); return; }
         go([...path, pick]);
       }, 450);

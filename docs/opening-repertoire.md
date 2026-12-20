@@ -411,9 +411,12 @@ chapters (those the phone syncs) as one, in **rounds**:
    the most overdue first, whichever chapter they are in: each chapter in
    turn asks its share, the others' moves played by themselves on the way.
    A move in several chapters is asked once.
-2. **New moves** — up to **New a day** of them, chapter after chapter in the
-   book's order: a chapter's new moves are learnt before the next one's.
-   Each is shown, then asked again in the round.
+2. **New moves** — up to **New a day** of them, the position with the most
+   games in the database first, whichever chapter it is in: a move in one
+   chapter may be followed by one in another. A move is never taught before
+   a new move of yours on the way to it. Each is shown, then asked again in
+   the round until you answer it right. (A chapter's own **Drill** teaches
+   its new moves in the same order.)
 
 Then: "Round 1 done — 45 reviewed · 15 new. Enough for today — or another
 round?" **Another round** goes on with the next 45 and 15 (the day's **New

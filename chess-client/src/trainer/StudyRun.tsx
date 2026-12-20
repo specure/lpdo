@@ -2,8 +2,8 @@
 // round, each a drill across the book's active chapters as one — first up
 // to three times New a day of the moves due (on the drill's lines, as Lines
 // and Cut rare ends set them), the most overdue first, each chapter in turn
-// asking its share; then up to New a day of new moves, chapter after chapter
-// in the book's order. After a round: enough for today, or another round.
+// asking its share; then up to New a day of new moves, the position with
+// the most games in the database first, whichever chapter it is in. After a round: enough for today, or another round.
 // Its rounds teach their new moves whatever the day's count says; each is
 // counted in it, and the day made room for a round as it starts.
 
@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { LpdoChapter, PNode } from "./format";
 import DrillView, { type OtherMove } from "./DrillView";
 import { outsideNote, planRound, type StudyStep } from "./bookReview";
-import { buildDrill, cardCounts, type Card, dayStart, drillCoverage, drillCut, newPerDay, newToday, saveNewToday, type CardStore } from "./drill";
+import { buildDrill, type Card, dayStart, drillCoverage, drillCut, newPerDay, newToday, saveNewToday, type CardStore } from "./drill";
 
 /** A book's chapter, in the book's order, with what it has today (counted
  *  by the caller; a chapter with neither moves due nor new ones is not
@@ -76,7 +76,7 @@ export default function StudyRun({ chapters, load, store, conflicts, onClose, on
   const plan = async (): Promise<StudyStep[]> => {
     const [ps, cards] = await Promise.all([packages(), store.all()]);
     if (!gone.current) setPkgs(ps);
-    return planRound(ps, cards, Date.now(), drillCoverage(), drillCut(), reviewQuota);
+    return planRound(ps, cards, Date.now(), drillCoverage(), drillCut(), reviewQuota, newQuota);
   };
 
   /** A round begins: the day's new moves given room for it. */
@@ -100,8 +100,9 @@ export default function StudyRun({ chapters, load, store, conflicts, onClose, on
         if (s.learn && t.fresh >= newQuota) break;
         const p = await load(s.chapterId);
         if (s.learn) {
-          const fresh = cardCounts(buildDrill(p, drillCoverage(), drillCut()), await store.all(), Date.now()).fresh;
-          if (!fresh) continue;
+          // Its new moves all met meanwhile (in a chapter before): none to teach.
+          const cards = await store.all();
+          if (!s.newKeys?.some((k) => !cards[k])) continue;
         }
         if (gone.current) return;
         setPkg(p);
@@ -145,7 +146,7 @@ export default function StudyRun({ chapters, load, store, conflicts, onClose, on
         study={{
           learn: step.learn,
           keys: step.keys,
-          newCap: step.learn ? newQuota - tally.fresh : 0,
+          newKeys: step.newKeys,
           label: `Study · round ${round} · ${step.learn ? "new moves" : `review ${at + 1} of ${reviews}`}`,
           onNext: (d) => {
             const t = { reviewed: tally.reviewed + d.reviewed, fresh: tally.fresh + d.fresh };
