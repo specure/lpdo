@@ -51,3 +51,34 @@ export function outsideNote(outside: number, coverage: number, cut: boolean): st
   const one = outside === 1;
   return `${outside} ${one ? "move" : "moves"} due outside your lines (${Math.round(coverage * 100)}%${cut ? ", rare ends cut" : ""}) ${one ? "is" : "are"} not asked — raise Lines${cut ? " or untick Cut rare ends" : ""} in Session to include ${one ? "it" : "them"}.`;
 }
+
+/** A step of a book's study round: a chapter's drill asking only `keys`
+ *  (its share of the round's moves due), or — `learn` — teaching its new
+ *  moves. */
+export interface StudyStep { chapterId: number; name: string; learn: boolean; keys?: Set<string> }
+
+/** A round of a book's study (`pkgs`: its chapters, in the book's order):
+ *  up to `quota` of the moves due on the drill's lines, the most overdue
+ *  first — each card once, asked in the first chapter that has it; by
+ *  chapter, the one with the most overdue move first — then the chapters
+ *  with new moves on their lines, in the book's order. */
+export function planRound(pkgs: LpdoChapter[], cards: Record<string, Card>, now: number, coverage: number, cut: boolean, quota: number): StudyStep[] {
+  const owner = new Map<string, LpdoChapter>();
+  const learn: StudyStep[] = [];
+  for (const c of pkgs) {
+    const drill = buildDrill(c, coverage, cut);
+    for (const k of drill.cardOf.values()) {
+      if (cards[k] && cards[k].due <= now && !owner.has(k)) owner.set(k, c);
+    }
+    if (cardCounts(drill, cards, now).fresh > 0) learn.push({ chapterId: c.chapter.id, name: c.name, learn: true });
+  }
+  const due = [...owner.keys()].sort((a, b) => cards[a].due - cards[b].due).slice(0, quota);
+  const byChapter = new Map<number, StudyStep>();
+  for (const k of due) {
+    const c = owner.get(k)!;
+    let s = byChapter.get(c.chapter.id);
+    if (!s) byChapter.set(c.chapter.id, s = { chapterId: c.chapter.id, name: c.name, learn: false, keys: new Set() });
+    s.keys!.add(k);
+  }
+  return [...byChapter.values(), ...learn];
+}

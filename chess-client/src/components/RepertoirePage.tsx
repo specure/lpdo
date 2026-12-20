@@ -24,7 +24,7 @@ import type { MenuEntry } from "./games/GameMoreMenu";
 import Flyout, { PinButton } from "./Flyout";
 import MergeChaptersDialog from "./repertoire/MergeChaptersDialog";
 import DrillDialog from "./repertoire/DrillDialog";
-import ReviewDialog from "./repertoire/ReviewDialog";
+import StudyDialog from "./repertoire/StudyDialog";
 import ConflictsDialog from "./repertoire/ConflictsDialog";
 import { forgetPackages, narrowBook } from "../lib/bookReviewDesk";
 import { outsideNote } from "../trainer/bookReview";
@@ -624,11 +624,9 @@ export default function RepertoirePage({ onOpenGame, open, onOpened }: Props) {
             drill={{
               today: bookToday(book.id),
               outside: narrowed?.id === book.id ? narrowed.outside : 0,
-              learning: book.learning_chapter_id ?? null,
               conflicts: conflicts.filter((c) => c.moves.some((m) => m.sources.some((x) => x.book_id === book.id))).length,
               onReview: () => setReviewing(book.id),
               onConflicts: () => setShowConflicts(true),
-              onLearn: (id) => run(() => updateBook(book.id, { learning_chapter_id: id })),
             }}
             onConvert={(ids) => convert(ids, true)}
             onImportModels={(items) => importPgn(book.id, items, true)}
@@ -716,7 +714,7 @@ export default function RepertoirePage({ onOpenGame, open, onOpened }: Props) {
   return (<>
     {preparingMerge && <PleaseWait text="Merging the chapters…" />}
     {drilling != null && <DrillDialog chapterId={drilling} onClose={() => { setDrilling(null); setDrillReload((n) => n + 1); }} />}
-    {reviewing != null && <ReviewDialog bookId={reviewing} onClose={() => { setReviewing(null); setDrillReload((n) => n + 1); }} />}
+    {reviewing != null && <StudyDialog bookId={reviewing} onClose={() => { setReviewing(null); setDrillReload((n) => n + 1); }} />}
     {showConflicts && book && (
       <ConflictsDialog conflicts={conflicts} bookId={book.id} onClose={() => setShowConflicts(false)}
         onOpen={(chapterId, c) => { setShowConflicts(false); setOpenHere({ chapterId, key: c.key, moves: c.path, seq: Date.now() }); }} />
@@ -1216,12 +1214,11 @@ function Menu({ entries, title, up = false, right = false }: {
 /** The book's chapters, with one menu for the chapter on the board and a
  *  mode for putting them in order. */
 function ChaptersList({ book, busy, current, onPick, bookPicked, onPickBook, onMerge, onAnalyse, analysing, onRemoveFens, onCountFens, onRenameMany, onChapter, onDeleteChapter, onDeleteChapters, onAddEmpty, onImport, f2Here, arrowsHere, kind = "chapters", onImportModels, onConvert, onOrder, onSetKind, onSetOverview, onSendToPhone, onPrint, onPicked, drill }: {
-  /** The daily review (#327), for the chapters' list: what is due in the
-   *  book today (null: not known — a server without it), its learning
-   *  chapter, how many positions its moves disagree with another active
-   *  book's (or chapter's); the review started, the conflicts shown, the
-   *  learning chapter set (null: none). */
-  drill?: { today: BookToday | null; outside?: number; learning: number | null; conflicts: number; onReview: () => void; onConflicts: () => void; onLearn: (id: number | null) => void };
+  /** The book's study (#327), for the chapters' list: what is due in the
+   *  book today (null: not known — a server without it), how many
+   *  positions its moves disagree with another active book's (or
+   *  chapter's); the study started, the conflicts shown. */
+  drill?: { today: BookToday | null; outside?: number; conflicts: number; onReview: () => void; onConflicts: () => void };
   /** Which list: the chapters, or — with their own heading and commands —
    *  the model games (`book.chapters` holds the one or the other). */
   kind?: "chapters" | "models" | "reference";
@@ -1451,8 +1448,7 @@ function ChaptersList({ book, busy, current, onPick, bookPicked, onPickBook, onM
         ) : (<>
           <ColorDot color={book.color} />
           <span className="flex-1 min-w-0 truncate text-title-sm text-on-surface" title={book.name}>{book.name}</span>
-          {/* The daily review: the moves due across the book, then the
-              learning chapter's new ones. */}
+          {/* The book's study: rounds of its moves due, then new ones. */}
           {drill?.today && !arranging && !selecting && (<>
             {drill.conflicts > 0 && (
               <button onClick={drill.onConflicts} className="h-7 px-2 rounded-full text-label-md text-tertiary hover:bg-tertiary/8"
@@ -1461,8 +1457,8 @@ function ChaptersList({ book, busy, current, onPick, bookPicked, onPickBook, onM
               </button>
             )}
             <button onClick={drill.onReview} className={drill.today.due > 0 ? tonal : plain}
-              title={`Today's review: the moves due across the book on your drill's lines (${drill.today.due}), chapter after chapter, then new moves from the learning chapter${drill.learning == null ? " (none chosen yet: ⋯ → Learn new moves from this chapter)" : ""}${drill.outside ? `\n${outsideNote(drill.outside, drillCoverage(), drillCut())}` : ""}`}>
-              Review{drill.today.due > 0 ? ` · ${drill.today.due}` : ""}
+              title={`Study the book's active chapters, round by round: moves due on your drill's lines (${drill.today.due} today), the most overdue first, then new ones in the book's order${drill.outside ? `\n${outsideNote(drill.outside, drillCoverage(), drillCut())}` : ""}`}>
+              Study{drill.today.due > 0 ? ` · ${drill.today.due}` : ""}
             </button>
           </>)}
         </>)}
@@ -1525,12 +1521,6 @@ function ChaptersList({ book, busy, current, onPick, bookPicked, onPickBook, onM
                 several
                   ? { label: `Analyse ${multi.length} chapters`, onClick: () => onAnalyse(multi), disabled: busy || analysing }
                   : { label: "Analyse", onClick: () => chapter && onAnalyse([chapter.id]), disabled: none || analysing },
-                // The daily review's new moves come from one chapter of the book.
-                drill && !several && chapter
-                  ? (drill.learning === chapter.id
-                    ? { label: "Stop learning new moves here", onClick: () => drill.onLearn(null), disabled: none }
-                    : { label: "Learn new moves from this chapter", onClick: () => drill.onLearn(chapter.id), disabled: none || !chapter.active })
-                  : null,
               ].filter((e) => e !== null)),
               // FENs left in the comments by other tools' exports — in model
               // and reference games as much as in chapters.
@@ -1665,7 +1655,6 @@ function ChaptersList({ book, busy, current, onPick, bookPicked, onPickBook, onM
             dragging={dragged === c.id}
             selected={selecting ? selecting.includes(c.id) : undefined}
             mine={games && !arranging && !selecting ? (gamesFor(c.id) ?? { games: 0, w: 0, d: 0, l: 0, perf: null }) : undefined}
-            learning={!models && drill?.learning === c.id}
             due={models || arranging || selecting ? undefined : drill?.today?.chapters.find((x) => x.chapter_id === c.id)?.due}
             onSelect={(on, range) => {
               // Shift-click: every chapter from the one clicked last to this
@@ -1805,9 +1794,7 @@ function ScoreCell({ s }: { s: Score }) {
   return <span className={`w-10 text-right text-label-sm tabular-nums shrink-0 ${tone}`}>{scorePct(s)}</span>;
 }
 
-function ChapterRow({ chapter: c, busy, current, renaming, arranging, first, last, dropTarget, dragging = false, selected, onSelect, mine, picked = false, onPick, onActive, onRename, onMove, onResult, drag, learning = false, due }: {
-  /** The book's learning chapter: the daily review's new moves come from it. */
-  learning?: boolean;
+function ChapterRow({ chapter: c, busy, current, renaming, arranging, first, last, dropTarget, dragging = false, selected, onSelect, mine, picked = false, onPick, onActive, onRename, onMove, onResult, drag, due }: {
   /** Its moves due today (the daily review). */
   due?: number;
   chapter: ChapterSummary; busy: boolean; current: boolean; renaming: boolean; arranging: boolean;
@@ -1864,9 +1851,6 @@ function ChapterRow({ chapter: c, busy, current, renaming, arranging, first, las
           title={c.model ? c.name : `${c.name} — ${counts}${c.overview ? " · an overview chapter: none of your games count for it" : ""}`}>
           {c.name}
         </button>
-      )}
-      {learning && !renaming && (
-        <span className="shrink-0 px-1.5 rounded-full bg-primary-container text-on-primary-container text-label-sm" title="The learning chapter: the daily review takes new moves from it">learning</span>
       )}
       {!!due && !renaming && (
         <span className="shrink-0 text-label-sm text-primary tabular-nums" title={`${due} ${due === 1 ? "move" : "moves"} due today`}>{due}</span>

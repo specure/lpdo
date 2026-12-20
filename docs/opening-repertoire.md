@@ -384,46 +384,52 @@ Then the trainer syncs when it opens, after each drill or review, and on
   stay as they are;
 - the drill's settings (**Lines**, **Cut rare ends**, **New a day**) are one
   for the phone and the computer;
-- each book has its **Review** here too, with its learning chapter.
+- each book has its **Study** here too.
 
 Without a connection the trainer drills as before; the answers wait for the
 next sync. Where a book's move changed, the move comes as new, and the drill
 says so: "Changed: the book now plays 14.Qxc7 here — you knew 14.Rxb4."
 
 The trainer opens on your books — White's, Black's or both — each with its
-**Review**; tap one for its chapters, in the book's order. **☆** makes a
+**Study**; tap one for its chapters, in the book's order. **☆** makes a
 chapter a favourite: **★ Favourites**, above the books, lists them from
 every book.
 
-## The daily review
+## Studying a book
 
 On the computer your progress is kept by the server: every answer, whichever
 drill it came from, and from it each move's schedule — one schedule for the
 whole repertoire. (The cards the desktop drill kept before are brought over
 the first time you drill.)
 
-**Review** on a book's row in the chapters' list — with the number of your
-moves due today across the book ("Review · 23") — goes through them:
-chapter after chapter in the book's order, only the chapters with moves due,
-on each chapter's lines as **Lines** and **Cut rare ends** set them (as its
-drill has them), and only the moves due there. A move in several chapters is
-asked once. A move you learnt on a line your settings now leave out keeps its
-schedule but is not asked; the review says how many there are ("3 moves due
-outside your lines … are not asked"), on the desktop also in the Review
-button's tip — raise **Lines**, or untick **Cut rare ends**, to have them
-again. When a chapter is done, **Next: <chapter> ›** goes on;
-the header says where you are ("Review · chapter 2 of 5"). Each chapter in
-the list shows its moves due today beside its name.
+**Study** on a book's row in the chapters' list — with the number of your
+moves due today across the book ("Study · 23") — drills the book's active
+chapters (those the phone syncs) as one, in **rounds**:
 
-New moves come from one chapter of the book, its **learning chapter**: ⋯ →
-**Learn new moves from this chapter** (marked *learning* in the list; **Stop
-learning new moves here** to have none). It comes last in the review, with
-its new moves up to the day's **New a day** — on its lines as **Lines** and
-**Cut rare ends** set them — and its moves due. Learn one chapter at a time,
-the lines you meet most first.
+1. **Moves due** — up to three times **New a day** of them (45 at 15 a day),
+   the most overdue first, whichever chapter they are in: each chapter in
+   turn asks its share, the others' moves played by themselves on the way.
+   A move in several chapters is asked once.
+2. **New moves** — up to **New a day** of them, chapter after chapter in the
+   book's order: a chapter's new moves are learnt before the next one's.
+   Each is shown, then asked again in the round.
+
+Then: "Round 1 done — 45 reviewed · 15 new. Enough for today — or another
+round?" **Another round** goes on with the next 45 and 15 (the day's **New
+today** grows to make room); **Done** stops. With **New a day** set to *no
+limit* a round takes every move due, then every new one. With **Auto** on
+the study goes on from one chapter to the next by itself; off, **Next ›**.
+
+Everything is on each chapter's lines as **Lines** and **Cut rare ends** set
+them (as its drill has them). A move you learnt on a line your settings now
+leave out keeps its schedule but is not asked; the study says how many there
+are ("3 moves due outside your lines … are not asked"), on the desktop also
+in the Study button's tip — raise **Lines**, or untick **Cut rare ends**, to
+have them again. The header says where you are ("Study · round 1 · review 2
+of 4"). Each chapter in the list shows its moves due today beside its name.
 
 **Drill** on a chapter works as before — before a game, say — on the same
-schedule: what it asks counts for the review, and its new moves for the day's.
+schedule: what it asks counts for the study, and its new moves for the day's.
 
 ### Where your books disagree
 

@@ -19,6 +19,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   book's moves is reviewed, its line, as one tapped in the Tree tab.
 
 ### Changed
+- **A book's Review is now Study, in rounds** — **Study** on a book (on the
+  phone and on the computer) drills its active chapters as one, round by
+  round: up to three times **New a day** of your moves due (45 at 15 a day),
+  the most overdue first across the chapters, then up to **New a day** new
+  moves, chapter after chapter in the book's order. After a round: enough
+  for today, or **Another round**. With **Auto** on it goes from chapter to
+  chapter by itself. The book's *learning chapter* is gone — new moves come
+  from every active chapter — and with it ⋯ → **Learn new moves from this
+  chapter** and the *learning* mark. Before, the review taught new moves only
+  from the learning chapter, and none where no chapter was chosen.
 - **Daily review: on your lines** — a book's review asked every main line of
   each chapter, whatever **Lines** and **Cut rare ends** said (only the
   learning chapter followed them), and counted its moves due the same way.
