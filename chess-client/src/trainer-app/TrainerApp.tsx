@@ -174,13 +174,13 @@ export default function TrainerApp() {
   // Each book's study: its moves due today (each card once, on the drill's
   // lines) and new, those due only on lines left out, and its chapters.
   const studies = useMemo(() => {
-    const out = new Map<string, { due: number; fresh: number; outside: number; chapters: StudyChapter[] }>();
+    const out = new Map<string, { total: number; due: number; fresh: number; outside: number; chapters: StudyChapter[] }>();
     if (!chapters) return out;
     for (const { book, color, chapters: cs } of byBook(chapters)) {
       const parts = cs.flatMap((c) => figures.get(c.chapter.id)?.review ?? []);
       const rows = parts.map((r) => ({ id: r.id, name: r.name, due: r.due, fresh: r.fresh }));
-      const { due, fresh, outside } = bookReview(parts);
-      out.set(`${book}\u0000${color}`, { due, fresh, outside, chapters: rows });
+      const { total, due, fresh, outside } = bookReview(parts);
+      out.set(`${book}\u0000${color}`, { total, due, fresh, outside, chapters: rows });
     }
     return out;
   }, [chapters, figures]);
@@ -325,6 +325,9 @@ export default function TrainerApp() {
             <h2 className="flex-1 min-w-0 truncate">
               <span className="text-title-sm font-semibold">{open.title}</span>
               {open.color && <span className="text-label-md text-on-surface-variant"> · as {asColor(open.color)}</span>}
+              {open.color && studies.get(bookKey(open.title, open.color)) && (
+                <span className="text-label-md text-on-surface-variant"> · {studies.get(bookKey(open.title, open.color))!.total} moves</span>
+              )}
             </h2>
             {open.color && studyButton(open.title, open.color)}
           </div>
@@ -360,8 +363,10 @@ export default function TrainerApp() {
               </li>
             )}
             {books.map(({ book, color, chapters: cs }) => {
-              // What is due shows on the review button: each move once, however many chapters have it.
-              const known = cs.every((c) => { const n = figures.get(c.chapter.id)?.n; return !n || n.due + n.fresh === 0; });
+              // The book's moves, each once however many chapters have it;
+              // what is due and new shows on the Study button.
+              const r = studies.get(bookKey(book, color));
+              const known = !r || r.due + r.fresh === 0;
               return (
                 <li key={bookKey(book, color)} className="flex items-center gap-2">
                   <button onClick={() => setOpenBook(bookKey(book, color))} className="flex-1 min-w-0 text-left px-2 py-3 active:bg-on-surface/8 rounded-md">
@@ -371,6 +376,7 @@ export default function TrainerApp() {
                     </div>
                     <div className="text-label-md mt-0.5 truncate text-on-surface-variant">
                       {cs.length} {cs.length === 1 ? "chapter" : "chapters"}
+                      {r && <> · {r.total} {r.total === 1 ? "move" : "moves"}</>}
                       {known && <> · <span className="text-success">all known</span></>}
                     </div>
                   </button>
