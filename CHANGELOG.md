@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now has it. Offered for chapters synced from your server, while it is
   reached; in the daily Review too.
 - **Phone trainer: chapters taken in or left out** — **Manage chapters**,
-  under a book's chapters, ticks them in or out (**Done** ends it). There
+  above a book's chapters, ticks them in or out (**Done**, in its place, ends it). There
   the chapters left out of the active repertoire are listed too, greyed, in
   the book's order, with their moves: tick one to take it in, and the sync brings it. Untick a chapter
   (an introduction, say) to leave it out: it leaves the phone, and the

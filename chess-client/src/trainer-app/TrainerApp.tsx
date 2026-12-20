@@ -390,10 +390,20 @@ export default function TrainerApp() {
                 <span className="text-label-md text-on-surface-variant"> · {studies.get(bookKey(open.title, open.color))!.total} moves</span>
               )}
             </h2>
-            {managing
-              ? <button onClick={() => setManaging(false)} className={`shrink-0 ${chip} bg-primary text-on-primary`}>Done</button>
-              : open.color && studyButton(open.title, open.color)}
+            {!managing && open.color && studyButton(open.title, open.color)}
           </div>
+          {/* The book's chapters ticked in or out — those on this phone, and
+              those left out: Manage chapters, and Done, in the one place. */}
+          {open.color && link && (
+            <div className="px-2 py-1 flex items-center gap-2 border-b border-outline/40">
+              <span className="flex-1 min-w-0 truncate text-label-md text-on-surface-variant">
+                {managing ? "Tick the chapters to have on this phone" : ""}
+              </span>
+              {managing
+                ? <button onClick={() => setManaging(false)} className={`shrink-0 ${chip} bg-primary text-on-primary`}>Done</button>
+                : <button onClick={() => setManaging(true)} className={`shrink-0 ${chip} text-primary active:bg-primary/8`}>Manage chapters</button>}
+            </div>
+          )}
           <ul className="divide-y divide-outline/30">
             {(() => {
               // The book's chapters left out, among the others in the book's order.
@@ -405,12 +415,7 @@ export default function TrainerApp() {
               return (off.length ? rows.sort((a, b) => a.ord - b.ord) : rows).map((r) => r.row());
             })()}
           </ul>
-          {/* The book's chapters ticked in or out: those on this phone, and those left out. */}
-          {open.color && link && !managing && (
-            <div className="px-2 py-3">
-              <button onClick={() => setManaging(true)} className={`${chip} text-primary active:bg-primary/8`}>Manage chapters</button>
-            </div>
-          )}
+
         </>) : (<>
           {/* The books: one colour's or both. */}
           {prefs && (
