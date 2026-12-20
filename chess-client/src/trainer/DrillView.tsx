@@ -74,8 +74,8 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "reference", label: "Moves" }, { id: "session", label: "Session" },
 ];
 const TAB_KEY = "lpdoDrillTab";
-/** At a line's end: on to the next by itself (▶), or a stop there — test
- *  it again, review it, or the next (⏸). Kept per device. */
+/** At a line's end: on to the next by itself (Auto on), or a stop there —
+ *  test it again, review it, or the next (Auto off). Kept per device. */
 const AUTO_NEXT_KEY = "lpdoDrillAutoNext";
 const readAutoNext = (): boolean => { try { return localStorage.getItem(AUTO_NEXT_KEY) !== "0"; } catch { return true; } };
 const readTab = (): Tab => { try { const v = localStorage.getItem(TAB_KEY); return TABS.some((t) => t.id === v) ? (v as Tab) : "line"; } catch { return "line"; } };
@@ -152,8 +152,6 @@ const STEP_ICONS = {
   back: "M17 5v14L6 12z",
   on: "M7 5v14l11-7z",
   last: "M5 5v14l10-7zM16 5h2v14h-2z",
-  play: "M8 5v14l11-7z",
-  pause: "M6 5h4v14H6zM14 5h4v14h-4z",
 };
 
 /** The chapter's other moves drawn as arrows in a review, the most played;
@@ -428,8 +426,8 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
   }, [phase, path]);
 
   // The drill's line done: it joins the session's lines, to come back to
-  // (‹ Previous); with the drill paused (⏸) it waits — test it again, review
-  // it, or the next; else (▶) the next one, after a moment, a miss or none.
+  // (‹ Previous); with Auto off it waits — test it again, review it, or the
+  // next; with Auto on the next one, after a moment, a miss or none.
   useEffect(() => {
     if (phase !== "lineDone" || !cards) return;
     // On to its end — where the run stopped (nothing further due) the
@@ -750,11 +748,12 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
                 </div>
               </div>
               <button onClick={nextLine} disabled={!canNext} className={tool} title="The line after this one; after the last, a new line">Next ›</button>
+              {/* Filled: on — the next line by itself; outlined: off — a stop
+                  at every line's end. */}
               <button onClick={toggleAutoNext} aria-pressed={autoNext}
-                title={autoNext ? "On to the next line by itself at a line's end — tap to stop at the end of every line" : "Stopping at the end of every line — tap to go on to the next by itself"}
-                aria-label={autoNext ? "Going on to the next line by itself" : "Stopping at the end of every line"}
-                className="shrink-0 w-8 h-8 inline-flex items-center justify-center rounded-md text-primary hover:bg-primary/8">
-                <svg viewBox="0 0 24 24" className="w-5 h-5 fill-current" aria-hidden="true"><path d={STEP_ICONS[autoNext ? "play" : "pause"]} /></svg>
+                title={autoNext ? "Going on to the next line by itself — tap to stop at every line's end" : "Stopping at every line's end — tap to go on to the next line by itself"}
+                className={`shrink-0 h-7 px-2.5 rounded-full border text-label-md ${autoNext ? "bg-secondary-container text-on-secondary-container border-transparent" : "border-outline/40 text-on-surface-variant hover:bg-on-surface/8"}`}>
+                Auto
               </button>
             </div>
             {/* Stepping through the review. */}
