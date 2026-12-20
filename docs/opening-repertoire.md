@@ -417,9 +417,17 @@ chapters (those the phone syncs) as one, in **rounds**:
 2. **New moves** — up to **New a day** of them, the position with the most
    games in the database first, whichever chapter it is in: a move in one
    chapter may be followed by one in another. A move is never taught before
-   a new move of yours on the way to it. Each is shown, then asked again in
-   the round until you answer it right. (A chapter's own **Drill** teaches
-   its new moves in the same order.)
+   a new move of yours on the way to it. New moves are learnt a **stretch**
+   at a time — your moves on to the next position where the opponent has
+   more than one reply (at most 6 of yours), taken whole by the round: you
+   step through it (▶) with the chapter's comments and the book's arrows,
+   and after each of your moves the opponent's replies by the database are
+   listed — *in your lines*, *in the book, not in your lines*, or *not in
+   the book* (a gap to fill). Then **Test it** asks your moves from the
+   stretch's start; a move missed comes back until you answer it right.
+   (A chapter's own **Drill** teaches its new moves the same way.) In any
+   line, **Learn this stretch again** walks you through the stretch you are
+   in and tests it — for a line gone hazy.
 
 Then: "Round 1 done — 45 reviewed · 15 new. Enough for today — or another
 round?" **Another round** goes on with the next 45 and 15 (the day's **New

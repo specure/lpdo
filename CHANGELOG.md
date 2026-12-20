@@ -22,6 +22,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (an introduction, say) to leave it out: it leaves the phone, and the
   computer's active repertoire too; what you learnt is kept. The book's row
   says how many are left out.
+- **New moves learnt a stretch at a time** — a new move is no longer shown
+  alone: its stretch of the line (your moves on to the next position where
+  the opponent has more than one reply, at most 6 of yours) is walked
+  through first — ▶ through it, with the chapter's comments and the book's
+  arrows, and after each of your moves the opponent's replies by the
+  database (3% or more), each marked *in your lines*, *in the book, not in
+  your lines* or *not in the book* (a gap) — then **Test it** asks your
+  moves from its start. Stretches go by the games of their first position;
+  a round takes them whole. In any line, **Learn this stretch again** does
+  the same for a stretch gone hazy (a miss counts; the walk-through alone
+  changes nothing).
 - **Study log** — on the phone, **Log** (beside White · Both · Black) shows
   what you studied: the last 30 days as a bar a day (moves reviewed and
   new), this week's days, moves and time, the days running, and each day by
