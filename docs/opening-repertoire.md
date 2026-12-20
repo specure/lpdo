@@ -381,8 +381,8 @@ Then the trainer syncs when it opens, after each drill or review, and on
 - the chapters of your active books come as they now are — a chapter changed
   on the computer (a variation promoted, a move added) is fetched again; one
   switched off or deleted leaves the phone; chapters sent by QR code or file
-  stay as they are. A book's chapters left out are listed too, greyed, among
-  the others: a tick takes one in (on the computer too) and the sync brings
+  stay as they are. In a book, **Manage chapters** (under its chapters; **Done**
+  to end) lists its chapters left out too, greyed, among the others: a tick takes one in (on the computer too) and the sync brings
   it; unticking a chapter leaves it out — an introduction, say — and it
   leaves the phone, what you learnt kept;
 - the drill's settings (**Lines**, **Cut rare ends**, **New a day**) are one

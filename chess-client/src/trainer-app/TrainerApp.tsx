@@ -154,6 +154,10 @@ export default function TrainerApp() {
 
   // A chapter being taken in or left out (its id), on the server, then synced.
   const [switching, setSwitching] = useState<number | null>(null);
+  // The open book's chapters being managed — ticked in or out — rather than
+  // drilled; left when the book is.
+  const [managing, setManaging] = useState(false);
+  useEffect(() => setManaging(false), [openBook]);
   async function setActive(id: number, name: string, active: boolean) {
     if (!link || switching != null || syncing) return;
     if (!active && !window.confirm(`Untick “${name}”?\n\nIt is removed from this phone and switched off in your repertoire, on the computer too. It stays listed here, greyed: tick it again to bring it back — with your progress on its moves.`)) return;
@@ -272,9 +276,10 @@ export default function TrainerApp() {
   };
   const chapterRow = (c: LpdoChapter, withBook: boolean) => {
     const n = figures.get(c.chapter.id)?.n ?? { total: 0, due: 0, fresh: 0 };
+    const managed = managing && !!link && fromServer(c);
     return (
       <li key={c.chapter.id} className="flex items-center gap-2">
-        <button onClick={() => setDrilling(c)} className="flex-1 min-w-0 text-left px-2 py-2.5 active:bg-on-surface/8 rounded-md">
+        <button onClick={() => (managed ? void setActive(c.chapter.id, c.name, false) : managing ? undefined : setDrilling(c))} className="flex-1 min-w-0 text-left px-2 py-2.5 active:bg-on-surface/8 rounded-md">
           <div className="text-body-lg truncate">{c.name}</div>
           {withBook && <div className="text-label-sm text-on-surface-variant truncate">{c.book.name} · as {asColor(c.book.color)}</div>}
           <div className="text-label-md mt-0.5 truncate">
@@ -286,15 +291,19 @@ export default function TrainerApp() {
             sent {sentOn(c.sent)} · {hasComments(c) ? "with comments" : "no comments"}
           </div>
         </button>
-        <button onClick={() => toggleFavourite(c.chapter.id)} aria-pressed={favourites.has(c.chapter.id)}
-          aria-label={favourites.has(c.chapter.id) ? `Remove ${c.name} from the favourites` : `Make ${c.name} a favourite`}
-          className={`shrink-0 w-10 h-10 rounded-full text-title-md active:bg-on-surface/8 ${favourites.has(c.chapter.id) ? "text-warning" : "text-on-surface-variant"}`}>
-          {favourites.has(c.chapter.id) ? "★" : "☆"}
-        </button>
-        {link && fromServer(c)
-          ? activeBox(c.chapter.id, c.name, true)
-          : <button onClick={() => void remove(c)} aria-label={`Remove ${c.name}`}
-              className="shrink-0 w-10 h-10 rounded-full text-on-surface-variant active:bg-on-surface/8">✕</button>}
+        {managed ? activeBox(c.chapter.id, c.name, true) : !managing && (<>
+          <button onClick={() => toggleFavourite(c.chapter.id)} aria-pressed={favourites.has(c.chapter.id)}
+            aria-label={favourites.has(c.chapter.id) ? `Remove ${c.name} from the favourites` : `Make ${c.name} a favourite`}
+            className={`shrink-0 w-10 h-10 rounded-full text-title-md active:bg-on-surface/8 ${favourites.has(c.chapter.id) ? "text-warning" : "text-on-surface-variant"}`}>
+            {favourites.has(c.chapter.id) ? "★" : "☆"}
+          </button>
+          {/* A chapter sent by QR code or file: taken off here. (One the
+              sync brought is left out in Manage chapters.) */}
+          {!(link && fromServer(c)) && (
+            <button onClick={() => void remove(c)} aria-label={`Remove ${c.name}`}
+              className="shrink-0 w-10 h-10 rounded-full text-on-surface-variant active:bg-on-surface/8">✕</button>
+          )}
+        </>)}
       </li>
     );
   };
@@ -313,11 +322,10 @@ export default function TrainerApp() {
    *  phone, listed to be taken in. */
   const offRow = (o: SyncState["off"][number]) => (
     <li key={`off-${o.id}`} className="flex items-center gap-2">
-      <div className="flex-1 min-w-0 px-2 py-2.5 text-on-surface-variant">
+      <button onClick={() => void setActive(o.id, o.name, true)} className="flex-1 min-w-0 text-left px-2 py-2.5 text-on-surface-variant active:bg-on-surface/8 rounded-md">
         <div className="text-body-lg truncate">{o.name}</div>
         {offTotals.has(o.id) && <div className="text-label-md mt-0.5 truncate">{offTotals.get(o.id)} moves</div>}
-      </div>
-      <span className="shrink-0 w-10" />
+      </button>
       {activeBox(o.id, o.name, false)}
     </li>
   );
@@ -382,12 +390,14 @@ export default function TrainerApp() {
                 <span className="text-label-md text-on-surface-variant"> · {studies.get(bookKey(open.title, open.color))!.total} moves</span>
               )}
             </h2>
-            {open.color && studyButton(open.title, open.color)}
+            {managing
+              ? <button onClick={() => setManaging(false)} className={`shrink-0 ${chip} bg-primary text-on-primary`}>Done</button>
+              : open.color && studyButton(open.title, open.color)}
           </div>
           <ul className="divide-y divide-outline/30">
             {(() => {
               // The book's chapters left out, among the others in the book's order.
-              const off = open.color && link ? (syncState?.off ?? []).filter((o) => o.book === open.title && o.color === open.color) : [];
+              const off = managing && open.color && link ? (syncState?.off ?? []).filter((o) => o.book === open.title && o.color === open.color) : [];
               const rows = [
                 ...open.chapters.map((c) => ({ ord: c.chapter.ord ?? Infinity, row: () => chapterRow(c, !open.color) })),
                 ...off.map((o) => ({ ord: o.ord, row: () => offRow(o) })),
@@ -395,6 +405,12 @@ export default function TrainerApp() {
               return (off.length ? rows.sort((a, b) => a.ord - b.ord) : rows).map((r) => r.row());
             })()}
           </ul>
+          {/* The book's chapters ticked in or out: those on this phone, and those left out. */}
+          {open.color && link && !managing && (
+            <div className="px-2 py-3">
+              <button onClick={() => setManaging(true)} className={`${chip} text-primary active:bg-primary/8`}>Manage chapters</button>
+            </div>
+          )}
         </>) : (<>
           {/* The books: one colour's or both. */}
           {prefs && (
