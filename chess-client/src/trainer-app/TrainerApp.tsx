@@ -156,7 +156,7 @@ export default function TrainerApp() {
   const [switching, setSwitching] = useState<number | null>(null);
   async function setActive(id: number, name: string, active: boolean) {
     if (!link || switching != null || syncing) return;
-    if (!active && !window.confirm(`Leave “${name}” out of your active repertoire? It leaves this phone, and is left out on the computer too. What you have learnt is kept.`)) return;
+    if (!active && !window.confirm(`Untick “${name}”?\n\nIt is removed from this phone and switched off in your repertoire, on the computer too. It stays listed here, greyed: tick it again to bring it back — with your progress on its moves.`)) return;
     setSwitching(id);
     try {
       await setChapterActive(link, id, active);
@@ -295,12 +295,12 @@ export default function TrainerApp() {
   /** In the active repertoire (and so on this phone), or left out: ticked
    *  or not, the tick changing it on the server. */
   const activeBox = (id: number, name: string, on: boolean) => (
-    <label className="shrink-0 w-10 h-10 flex items-center justify-center" title={on ? "On this phone: untick to leave it out" : "Tick to take it in"}>
+    <label className="shrink-0 w-10 h-10 flex items-center justify-center" title={on ? "Untick to remove it from this phone" : "Tick to sync it to this phone"}>
       {switching === id
         ? <span className="text-on-surface-variant">…</span>
         : <input type="checkbox" checked={on} disabled={switching != null || !!syncing}
             onChange={(e) => void setActive(id, name, e.target.checked)}
-            aria-label={on ? `Leave ${name} out` : `Take ${name} in`} className="w-5 h-5 accent-primary" />}
+            aria-label={on ? `Untick ${name}: remove it from this phone` : `Tick ${name}: sync it to this phone`} className="w-5 h-5 accent-primary" />}
     </label>
   );
   /** A chapter of the book left out of the active repertoire: not on this
@@ -309,7 +309,7 @@ export default function TrainerApp() {
     <li key={`off-${o.id}`} className="flex items-center gap-2">
       <div className="flex-1 min-w-0 px-2 py-2.5">
         <div className="text-body-lg truncate text-on-surface-variant">{o.name}</div>
-        <div className="text-label-sm text-on-surface-variant truncate">Not on this phone — tick it to take it in</div>
+        <div className="text-label-sm text-on-surface-variant truncate">Unticked — tick it to sync it to this phone</div>
       </div>
       <span className="shrink-0 w-10" />
       {activeBox(o.id, o.name, false)}
