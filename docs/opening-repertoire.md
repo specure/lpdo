@@ -402,8 +402,9 @@ drill it came from, and from it each move's schedule — one schedule for the
 whole repertoire. (The cards the desktop drill kept before are brought over
 the first time you drill.)
 
-**Study** on a book's row in the chapters' list — with the number of your
-moves due today across the book ("Study · 23") — drills the book's active
+**Study** on a book's row in the chapters' list — with your moves due today
+and those still new across the book, each move once ("Study · 23/15": 23
+due, 15 new) — drills the book's active
 chapters (those the phone syncs) as one, in **rounds**:
 
 1. **Moves due** — up to three times **New a day** of them (45 at 15 a day),

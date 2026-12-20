@@ -179,8 +179,8 @@ export default function TrainerApp() {
     for (const { book, color, chapters: cs } of byBook(chapters)) {
       const parts = cs.flatMap((c) => figures.get(c.chapter.id)?.review ?? []);
       const rows = parts.map((r) => ({ id: r.id, name: r.name, due: r.due, fresh: r.fresh }));
-      const { due, outside } = bookReview(parts);
-      out.set(`${book}\u0000${color}`, { due, fresh: rows.reduce((n, r) => n + r.fresh, 0), outside, chapters: rows });
+      const { due, fresh, outside } = bookReview(parts);
+      out.set(`${book}\u0000${color}`, { due, fresh, outside, chapters: rows });
     }
     return out;
   }, [chapters, figures]);
@@ -233,14 +233,15 @@ export default function TrainerApp() {
         return b ? { title: b.book, color: b.color, chapters: b.chapters } : null;
       })();
   const chip = "h-8 px-3 rounded-full text-label-md";
-  /** The book's Study button: its moves due today (and new ones to learn). */
+  /** The book's Study button: its moves due today / new ones to learn. */
   const studyButton = (book: string, color: string) => {
     const r = studies.get(bookKey(book, color));
     if (!r) return null;
     return (
       <button onClick={(e) => { e.stopPropagation(); setStudying({ chapters: r.chapters, outside: r.outside }); }}
+        aria-label={`Study: ${r.due} due, ${r.fresh} new`}
         className={`shrink-0 ${chip} ${r.due > 0 || r.fresh > 0 ? "bg-secondary-container text-on-secondary-container" : "text-primary"}`}>
-        Study{r.due > 0 ? ` · ${r.due}` : ""}
+        Study{r.due > 0 || r.fresh > 0 ? ` · ${r.due}/${r.fresh}` : ""}
       </button>
     );
   };

@@ -332,7 +332,7 @@ export default function RepertoirePage({ onOpenGame, open, onOpened }: Props) {
   // The open book's figures for today narrowed to the drill's lines (as its
   // review asks them): the server counts every main line. Until they are
   // ready, the book's Review shows no counts.
-  const [narrowed, setNarrowed] = useState<{ id: number; today: BookToday; outside: number } | null>(null);
+  const [narrowed, setNarrowed] = useState<{ id: number; today: BookToday; fresh: number; outside: number } | null>(null);
   useEffect(() => forgetPackages(), [books, drillReload]);
   useEffect(() => {
     const all = drillToday?.books.find((b) => b.book_id === book?.id);
@@ -341,7 +341,7 @@ export default function RepertoirePage({ onOpenGame, open, onOpened }: Props) {
     void (async () => {
       try {
         const r = await narrowBook(all, await serverCardStore().all());
-        if (!gone) setNarrowed({ id: all.book_id, today: r.book, outside: r.outside });
+        if (!gone) setNarrowed({ id: all.book_id, today: r.book, fresh: r.fresh, outside: r.outside });
       } catch { if (!gone) setNarrowed(null); }
     })();
     return () => { gone = true; };
@@ -624,6 +624,7 @@ export default function RepertoirePage({ onOpenGame, open, onOpened }: Props) {
             drill={{
               today: bookToday(book.id),
               outside: narrowed?.id === book.id ? narrowed.outside : 0,
+              fresh: narrowed?.id === book.id ? narrowed.fresh : 0,
               conflicts: conflicts.filter((c) => c.moves.some((m) => m.sources.some((x) => x.book_id === book.id))).length,
               onReview: () => setReviewing(book.id),
               onConflicts: () => setShowConflicts(true),
@@ -1218,7 +1219,7 @@ function ChaptersList({ book, busy, current, onPick, bookPicked, onPickBook, onM
    *  book today (null: not known — a server without it), how many
    *  positions its moves disagree with another active book's (or
    *  chapter's); the study started, the conflicts shown. */
-  drill?: { today: BookToday | null; outside?: number; conflicts: number; onReview: () => void; onConflicts: () => void };
+  drill?: { today: BookToday | null; fresh?: number; outside?: number; conflicts: number; onReview: () => void; onConflicts: () => void };
   /** Which list: the chapters, or — with their own heading and commands —
    *  the model games (`book.chapters` holds the one or the other). */
   kind?: "chapters" | "models" | "reference";
@@ -1456,9 +1457,9 @@ function ChaptersList({ book, busy, current, onPick, bookPicked, onPickBook, onM
                 ≠ {drill.conflicts}
               </button>
             )}
-            <button onClick={drill.onReview} className={drill.today.due > 0 ? tonal : plain}
-              title={`Study the book's active chapters, round by round: moves due on your drill's lines (${drill.today.due} today), the most overdue first, then new ones in the book's order${drill.outside ? `\n${outsideNote(drill.outside, drillCoverage(), drillCut())}` : ""}`}>
-              Study{drill.today.due > 0 ? ` · ${drill.today.due}` : ""}
+            <button onClick={drill.onReview} className={drill.today.due > 0 || !!drill.fresh ? tonal : plain}
+              title={`Study the book's active chapters, round by round: moves due on your drill's lines (${drill.today.due} today), the most overdue first, then new ones in the book's order (${drill.fresh ?? 0} to learn)${drill.outside ? `\n${outsideNote(drill.outside, drillCoverage(), drillCut())}` : ""}`}>
+              Study{drill.today.due > 0 || !!drill.fresh ? ` · ${drill.today.due}/${drill.fresh ?? 0}` : ""}
             </button>
           </>)}
         </>)}

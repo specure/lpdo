@@ -1,9 +1,8 @@
 // A book's study on the desktop (#327), its moves due counted on the drill's
 // own lines (trainer/bookReview) as the phone counts them. The server counts
 // every main line (`/drill/today`) — more than the drill's lines can hold,
-// never fewer — so only the chapters it finds something due in are built
-// into packages and counted again (their new moves too; the others' stay the
-// server's, the study looking again before it teaches). The packages are kept
+// never fewer — so only the chapters it finds something due or new in are
+// built into packages and counted again. The packages are kept
 // for the study that follows, until the page lets them go (`forgetPackages`:
 // the books changed, a drill closed).
 
@@ -30,11 +29,12 @@ export function cachedPackage(id: number): Promise<LpdoChapter> {
 }
 
 /** The server's figures for a book narrowed to the drill's lines (Lines and
- *  Cut rare ends as now set): its chapters' moves due (and their new ones), the book's due each card once, and `outside` — the
- *  moves due only on lines the settings leave out. */
-export async function narrowBook(book: BookToday, cards: Record<string, Card>): Promise<{ book: BookToday; outside: number }> {
+ *  Cut rare ends as now set): its chapters' moves due and new, the book's
+ *  due and new (`fresh`) each card once, and `outside` — the moves due only
+ *  on lines the settings leave out. */
+export async function narrowBook(book: BookToday, cards: Record<string, Card>): Promise<{ book: BookToday; fresh: number; outside: number }> {
   const coverage = drillCoverage(), cut = drillCut(), now = Date.now();
-  const need = book.chapters.filter((c) => c.due > 0);
+  const need = book.chapters.filter((c) => c.due > 0 || c.fresh > 0);
   // A few at a time: a chapter not analysed yet has its figures worked out
   // on the spot, on the server.
   const parts: ReturnType<typeof chapterReview>[] = [];
@@ -43,15 +43,16 @@ export async function narrowBook(book: BookToday, cards: Record<string, Card>): 
     parts.push(...batch);
   }
   const byId = new Map(parts.map((p) => [p.id, p]));
-  const { due, outside } = bookReview(parts);
+  const { due, fresh, outside } = bookReview(parts);
   return {
+    fresh,
     outside,
     book: {
       ...book,
       due,
       chapters: book.chapters.map((c) => {
         const r = byId.get(c.chapter_id);
-        return { ...c, due: r?.due ?? 0, fresh: r ? r.fresh : c.fresh };
+        return { ...c, due: r?.due ?? 0, fresh: r?.fresh ?? 0 };
       }),
     },
   };

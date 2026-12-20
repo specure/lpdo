@@ -24,7 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   round: up to three times **New a day** of your moves due (45 at 15 a day),
   the most overdue first across the chapters, then up to **New a day** new
   moves, chapter after chapter in the book's order. After a round: enough
-  for today, or **Another round**. With **Auto** on it goes from chapter to
+  for today, or **Another round**. The button shows the book's moves due and
+  new ("Study · 23/15"); in a study the Session tab shows the round's
+  progress and the book's totals. With **Auto** on it goes from chapter to
   chapter by itself. The book's *learning chapter* is gone — new moves come
   from every active chapter — and with it ⋯ → **Learn new moves from this
   chapter** and the *learning* mark. Before, the review taught new moves only

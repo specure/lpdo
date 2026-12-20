@@ -14,8 +14,9 @@ export interface ChapterReview {
   /** Moves due on the drill's lines, and those never met there. */
   due: number;
   fresh: number;
-  /** The cards due on the drill's lines; on every main line. */
+  /** The cards due on the drill's lines; on every main line; never met. */
   dueKeys: Set<string>;
+  freshKeys: Set<string>;
   everyDueKeys: Set<string>;
 }
 
@@ -25,22 +26,24 @@ export function chapterReview(c: LpdoChapter, cards: Record<string, Card>, now: 
   const drill = buildDrill(c, coverage, cut);
   const isDue = (k: string) => !!cards[k] && cards[k].due <= now;
   const dueKeys = new Set([...drill.cardOf.values()].filter(isDue));
+  const freshKeys = new Set([...drill.cardOf.values()].filter((k) => !cards[k]));
   const everyDueKeys = new Set([...buildDrill(c, 1, false).cardOf.values()].filter(isDue));
-  return { id: c.chapter.id, name: c.name, due: dueKeys.size, fresh: cardCounts(drill, cards, now).fresh, dueKeys, everyDueKeys };
+  return { id: c.chapter.id, name: c.name, due: dueKeys.size, fresh: cardCounts(drill, cards, now).fresh, dueKeys, freshKeys, everyDueKeys };
 }
 
-/** A book's moves due on its chapters' drill lines, each card once (a move
- *  in two chapters is one card), and those due only on lines the settings
- *  leave out — asked in none of its chapters. */
-export function bookReview(rows: ChapterReview[]): { due: number; outside: number } {
-  const due = new Set<string>(), every = new Set<string>();
+/** A book's moves due and new on its chapters' drill lines, each card once
+ *  (a move in two chapters is one card), and those due only on lines the
+ *  settings leave out — asked in none of its chapters. */
+export function bookReview(rows: ChapterReview[]): { due: number; fresh: number; outside: number } {
+  const due = new Set<string>(), every = new Set<string>(), fresh = new Set<string>();
   for (const r of rows) {
     for (const k of r.dueKeys) due.add(k);
+    for (const k of r.freshKeys) fresh.add(k);
     for (const k of r.everyDueKeys) every.add(k);
   }
   let outside = 0;
   for (const k of every) if (!due.has(k)) outside++;
-  return { due: due.size, outside };
+  return { due: due.size, fresh: fresh.size, outside };
 }
 
 /** "4 moves due outside your lines (80%, rare ends cut) are not asked —
