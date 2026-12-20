@@ -74,6 +74,10 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "reference", label: "Moves" }, { id: "session", label: "Session" },
 ];
 const TAB_KEY = "lpdoDrillTab";
+/** After a line without a miss: on to the next by itself (▶), or a stop at
+ *  its end as after a miss (⏸). Kept per device. */
+const AUTO_NEXT_KEY = "lpdoDrillAutoNext";
+const readAutoNext = (): boolean => { try { return localStorage.getItem(AUTO_NEXT_KEY) !== "0"; } catch { return true; } };
 const readTab = (): Tab => { try { const v = localStorage.getItem(TAB_KEY); return TABS.some((t) => t.id === v) ? (v as Tab) : "line"; } catch { return "line"; } };
 
 /** A line as text, "1.c4 e5 2.g3 Nc6 …": the moves missed marked, and the
@@ -148,6 +152,8 @@ const STEP_ICONS = {
   back: "M17 5v14L6 12z",
   on: "M7 5v14l11-7z",
   last: "M5 5v14l10-7zM16 5h2v14h-2z",
+  play: "M8 5v14l11-7z",
+  pause: "M6 5h4v14H6zM14 5h4v14h-4z",
 };
 
 /** The chapter's other moves drawn as arrows in a review, the most played;
@@ -208,6 +214,8 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
   const [reviewing, setReviewing] = useState(false);
   const [layer, setLayer] = useState<Layer | null>(readLayer);
   const [tab, setTab] = useState<Tab>(readTab);
+  const [autoNext, setAutoNext] = useState(readAutoNext);
+  const toggleAutoNext = () => setAutoNext((on) => { try { localStorage.setItem(AUTO_NEXT_KEY, on ? "0" : "1"); } catch { /* per-device convenience only */ } return !on; });
   // On the phone: the board shrunk to give the panel room, while one reads.
   const [roomy, setRoomy] = useState(false);
   const board = useRef<HTMLDivElement>(null);
@@ -338,8 +346,9 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
     startLine(cards, anyLine);
   };
 
-  /** Test or review, from where one is in the line — at its end (or the
-   *  mode already on, at its end), from the start. */
+  /** Test or review, from where one is in the line. A review stays where
+   *  the board is, the line's end included (the steps go back); a test at
+   *  the line's end (or the mode already on, at its end) starts again. */
   const setMode = (m: Mode) => {
     if (!cards || phase === "loading") return;
     let at: { ls: LineRec[]; i: number } | null;
@@ -348,13 +357,12 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
     if (!at) return;
     const moves = replaying ?? at.ls[at.i].moves;
     const over = atEnd || phase === "sessionDone" || path.length >= moves.length;
-    const from = over ? 0 : path.length;
     if (m === "review") {
-      if (reviewing && !over) return;
-      reviewLine(moves, from);
+      if (reviewing) return;
+      reviewLine(moves, Math.min(path.length, moves.length));
     } else {
       if (!reviewing && !over) return; // testing already
-      testAgain(moves, from);
+      testAgain(moves, over ? 0 : path.length);
     }
   };
 
@@ -420,8 +428,8 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
   }, [phase, path]);
 
   // The drill's line done: it joins the session's lines, to come back to;
-  // with a miss it waits — test it again, review it, or the next; else the
-  // next one, after a moment.
+  // with a miss, or the drill paused (⏸), it waits — test it again, review
+  // it, or the next; else the next one, after a moment.
   useEffect(() => {
     if (phase !== "lineDone" || !cards) return;
     // On to its end — where the run stopped (nothing further due) the
@@ -429,7 +437,7 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
     const ls = [...lines, { moves: extend(path), missed: missedPlies }];
     setLines(ls);
     setCursor(ls.length - 1);
-    if (missedPlies.length) { setPhase("lineEnd"); return; }
+    if (missedPlies.length || !autoNext) { setPhase("lineEnd"); return; }
     const t = window.setTimeout(() => startLine(cards, anyLine), 1100);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -742,6 +750,12 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
                 </div>
               </div>
               <button onClick={nextLine} disabled={!canNext} className={tool} title="The line after this one; after the last, a new line">Next ›</button>
+              <button onClick={toggleAutoNext} aria-pressed={autoNext}
+                title={autoNext ? "On to the next line by itself after a line without a miss — tap to stop at the end of every line" : "Stopping at the end of every line — tap to go on by itself after a line without a miss"}
+                aria-label={autoNext ? "Going on to the next line by itself" : "Stopping at the end of every line"}
+                className="shrink-0 w-8 h-8 inline-flex items-center justify-center rounded-md text-primary hover:bg-primary/8">
+                <svg viewBox="0 0 24 24" className="w-5 h-5 fill-current" aria-hidden="true"><path d={STEP_ICONS[autoNext ? "play" : "pause"]} /></svg>
+              </button>
             </div>
             {/* Stepping through the review. */}
             {replaying && reviewing && (

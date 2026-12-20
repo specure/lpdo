@@ -19,6 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   book's moves is reviewed, its line, as one tapped in the Tree tab.
 
 ### Changed
+- **Drill: Review stays where you are** — at the end of a line (or anywhere
+  in a test), **Review** starts at the position on the board instead of going
+  back to the start; ⏮ and ◀ go back.
+- **Drill: stop at every line's end, or go on** — a ▶/⏸ switch beside
+  **Next ›**. ▶ (as before): after a line without a miss the next one starts
+  by itself; ⏸: every line stops at its end, with Test it again, Review it or
+  Next, as after a miss. Kept per device.
 - **Phone trainer: books first** — the trainer opens on the books, each with
   its **Review**; a book opens on its chapters. **★ Favourites** above the
   books lists the favourite chapters of every book (it replaces the
