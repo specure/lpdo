@@ -10,6 +10,7 @@ import { bookReview, chapterReview, type ChapterReview } from "../trainer/bookRe
 import { buildDrill, cardCounts, drillCoverage, drillCut, type Card } from "../trainer/drill";
 import DrillView from "../trainer/DrillView";
 import StudyRun, { type StudyChapter } from "../trainer/StudyRun";
+import DrillSettings from "../trainer/DrillSettings";
 import ScanView from "./ScanView";
 import ServerView from "./ServerView";
 import { cardStore, deleteChapter, keepData, listChapters, loadPrefs, saveChapter, savePrefs, type Prefs } from "./db";
@@ -157,6 +158,8 @@ export default function TrainerApp() {
     await load();
   }
 
+  // Bumped when the settings are changed here: the figures counted again.
+  const [, setSettingsRev] = useState(0);
   const coverage = drillCoverage();
   const cut = drillCut();
   const conflicts = useMemo(() => (syncState ? conflictMap(syncState) : undefined), [syncState]);
@@ -305,6 +308,9 @@ export default function TrainerApp() {
       {note && (
         <div className={`mx-4 mt-3 text-body-sm ${note.error ? "text-error" : "text-success"}`}>{note.text}</div>
       )}
+
+      {/* The drill's settings: the books' and chapters' figures follow them. */}
+      {!!chapters?.length && <DrillSettings className="mx-4 mt-3" onChange={() => setSettingsRev((n) => n + 1)} />}
 
       <main className="flex-1 px-2 py-2">
         {chapters === null ? (
