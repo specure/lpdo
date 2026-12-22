@@ -921,7 +921,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
                     <button key={m} onClick={() => learning && reviewing ? (m === "test" && testIt()) : setMode(m)} aria-pressed={mode === m}
                       title={m === "test" ? "Your moves asked where due, the opponent's played; a miss counts. At the end: the line again" : "Step through the line with its comments, the moves' figures and Stockfish at the end; nothing asked"}
                       className={`h-7 px-3 text-label-md ${mode === m ? "bg-secondary-container text-on-secondary-container" : "text-on-surface-variant hover:bg-on-surface/8"}`}>
-                      {m === "test" ? "Test" : "Review"}
+                      {m === "test" ? "Test" : learning && reviewing ? "Learn" : "Review"}
                     </button>
                   ))}
                 </div>

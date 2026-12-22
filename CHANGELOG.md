@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **New moves learnt a stretch at a time** — a new move is no longer shown
   alone: its stretch of the line (your moves on to the next position where
   the opponent has more than one reply, at most 6 of yours) opens in
-  **Review** first — ▶ through it, with its comments, the book's arrows and
+  **Learn** (Review, so named here) first — ▶ through it, with its comments, the book's arrows and
   the Moves tab, which marks the opponent's replies by the database (3% or
   more) *left out* (in the book, not in your lines) or *not in book* (a
   gap); the status says "Learning new moves (4 of 15 learnt)" — then

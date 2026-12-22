@@ -420,7 +420,7 @@ chapters (those the phone syncs) as one, in **rounds**:
    a new move of yours on the way to it. New moves are learnt a **stretch**
    at a time — your moves on to the next position where the opponent has
    more than one reply (at most 6 of yours), taken whole by the round. It
-   opens in **Review** (the status says "Learning new moves", with how many
+   opens in **Learn** (Review, so named while learning) (the status says "Learning new moves", with how many
    of the round's are learnt): you step through it (▶) with the chapter's
    comments and the book's arrows; on the opponent's turn the **Moves** tab
    marks their replies by the database *left out* (in the book, not in your
