@@ -6,7 +6,7 @@
 // the next one.
 
 import { apiGet, postJson, putJson } from "../api";
-import { applySettings, localCardStore, setSettingsSink, type Card, type CardStore, type DrillEvent, type DrillSettings } from "../trainer/drill";
+import { applySettings, currentSettings, localCardStore, setSettingsSink, type Card, type CardStore, type DrillEvent, type DrillSettings } from "../trainer/drill";
 
 /** Today's work, as the server counts it: by active book and chapter. */
 export interface ChapterToday { chapter_id: number; name: string; due: number; fresh: number; total: number }
@@ -63,6 +63,10 @@ export async function shareSettings(): Promise<void> {
   try { applySettings(await apiGet<DrillSettings>("/drill/settings")); } catch { /* an older server: this device's own */ }
   setSettingsSink((s) => { void putJson("/drill/settings", s).catch(() => {}); });
 }
+
+/** The settings as now set here, sent to the server — before anything reads
+ *  them back from it. */
+export const putSettings = () => putJson("/drill/settings", currentSettings());
 
 /** The cards on the server — the desktop drill's store. */
 export function serverCardStore(): CardStore {

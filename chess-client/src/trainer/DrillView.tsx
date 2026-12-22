@@ -30,7 +30,9 @@ import {
 import DrillBoard, { BRANCH_COLOR, HINT_COLOR } from "./DrillBoard";
 import { DRAW_COLORS } from "../lib/parseAnnotations";
 import MoveStats from "./MoveStats";
-import { outsideNote } from "./bookReview";
+import { outsideNote, rankStretches } from "./bookReview";
+import type { LogSession } from "./studyLog";
+import { stretchFrom, stretchOf } from "./stretch";
 
 /** One of one's moves at a position where one's books disagree: the move,
  *  and the books and chapters that play it. */
@@ -40,13 +42,24 @@ interface Props {
   chapter: LpdoChapter;
   store: CardStore;
   onClose?: () => void;
-  /** A step of the daily review: on the session's lines (Lines and Cut
-   *  rare ends, as a chapter's drill), only the moves due — and new moves
-   *  only where `learn` (the book's learning chapter). `label`: where the
-   *  review is ("Review · chapter 2 of 5"); `onNext`: on to the next step,
-   *  offered once this one is done; `outside`: the book's moves due only on
-   *  lines the settings leave out, not asked — told. */
-  review?: { learn: boolean; label: string; onNext?: () => void; nextLabel?: string; outside?: number };
+  /** A step of a book's study (StudyRun): on the session's lines (Lines
+   *  and Cut rare ends, as a chapter's drill), only the moves due among
+   *  `keys` (the round's share of them in this chapter) — or, where
+   *  `learn`, the new moves `newKeys` in that order, and those met here
+   *  asked again.
+   *  `label`: where the study is ("Study · round 1 · review 2 of 4");
+   *  `onNext`: on to the next step, with what this one did — offered once
+   *  it is done, taken by itself with Auto on; `outside`: the book's moves
+   *  due only on lines the settings leave out, not asked — told. */
+  study?: {
+    learn: boolean; keys?: Set<string>; newKeys?: string[]; label: string;
+    onNext?: (done: { reviewed: number; fresh: number }) => void; nextLabel?: string; outside?: number;
+    /** The round: which, what its steps before this one did, the moves due
+     *  it asks and the new ones it takes (Infinity: no limit). */
+    round?: { n: number; reviewed: number; fresh: number; reviews: number; news: number; chapter?: { n: number; of: number } };
+    /** The book's moves due and new (on the drill's lines), as the cards stand. */
+    book?: (cards: Record<string, Card>) => { due: number; fresh: number };
+  };
   /** Where one's books disagree on one's move, by position (its hash, as in
    *  a card's key): another book's move played here is no miss. */
   conflicts?: Map<string, OtherMove[]>;
@@ -54,6 +67,8 @@ interface Props {
    *  the chapter changed where it is kept, and the package in place (its
    *  nodes kept). Absent: not offered. */
   onPromote?: (path: PNode[]) => Promise<void>;
+  /** Where the session's answers are logged (studyLog). */
+  log?: LogSession;
 }
 
 /** own: a move to answer; show: a new move shown, to be played; missed: a
@@ -175,12 +190,16 @@ const fmtEval = (e: Eval) => ("mate" in e
   ? `${e.mate > 0 ? "" : "−"}#${Math.abs(e.mate)}`
   : `${e.cp > 0 ? "+" : e.cp < 0 ? "−" : ""}${(Math.abs(e.cp) / 100).toFixed(2)}`);
 
-export default function DrillView({ chapter, store, onClose, review: reviewStep, conflicts, onPromote }: Props) {
+export default function DrillView({ chapter, store, onClose, study, conflicts, onPromote, log }: Props) {
   const [coverage, setCoverage] = useState(() => drillCoverage());
   const [cut, setCut] = useState(() => drillCut());
-  // A review step of a chapter not being learnt: only the moves due, on the
-  // session's lines as a chapter's drill has them.
-  const dueOnly = !!reviewStep && !reviewStep.learn;
+  // A study step: the moves it may ask as due (the round's, and the new
+  // ones met here), and how many new moves it has taught.
+  const studyKeys = useRef(new Set(study?.keys ?? []));
+  const taught = useRef(0);
+  // The moves met before and answered in this step, and the new ones met here.
+  const reviewed = useRef(new Set<string>());
+  const metHere = useRef(new Set<string>());
   // Bumped when one's move was made the main one (the package changed in
   // place): the drill built again, the session going on from where it is.
   const [rev, setRev] = useState(0);
@@ -213,6 +232,16 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
   // The line reviewed (stepped through), not tested.
   const [reviewing, setReviewing] = useState(false);
   const [layer, setLayer] = useState<Layer | null>(readLayer);
+  // A stretch being learnt (stretch.ts): walked through from the ply
+  // `start` — its comments, the book's arrows, the opponent's replies —
+  // then tested (Test it); `keys`: one's moves in it, the new ones met as
+  // the test begins; `again`: a stretch learnt before, learnt again.
+  const [learning, setLearning] = useState<{ start: number; keys: string[]; again: boolean } | null>(null);
+  // In its test: one's moves of the stretch asked, known or not, a right
+  // answer counting as in the drill.
+  const learnAsk = useRef(new Set<string>());
+  const learnTest = useRef(false);
+  const endLearning = () => { setLearning(null); learnAsk.current = new Set(); learnTest.current = false; };
   const [tab, setTab] = useState<Tab>(readTab);
   const [autoNext, setAutoNext] = useState(readAutoNext);
   const toggleAutoNext = () => setAutoNext((on) => { try { localStorage.setItem(AUTO_NEXT_KEY, on ? "0" : "1"); } catch { /* per-device convenience only */ } return !on; });
@@ -237,13 +266,40 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
 
   const color = drill.color;
   const budget = perDay === 0 ? Infinity : perDay + today.extra;
-  const allowed = (t: NewToday = today, any = anyLine) => !dueOnly && (any || perDay === 0 || t.met < perDay + t.extra);
+  const allowed = (t: NewToday = today, any = anyLine) => (study
+    ? any || study.learn
+    : any || perDay === 0 || t.met < perDay + t.extra);
+  // The new moves in the order to learn them: a study step's, or the
+  // chapter's own — the position with the most games first (rankNew), as
+  // the cards stood when the drill began.
+  const newOrder = useMemo(() => (study ? study.newKeys ?? [] : rankStretches([drill], cards ?? {}).map((m) => m.key)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [drill, cards === null]);
+  /** The cards as the drill sees them. In a study, a move due that is not
+   *  the step's to ask is as one not due (played by itself on the way); with
+   *  `news`, only the next new move in the order is new — the others are
+   *  as known and not due, played by themselves until their turn. */
+  const asked = (cs: Record<string, Card>, news: boolean): Record<string, Card> => {
+    const now = Date.now();
+    const next = news ? newOrder.find((k) => !cs[k]) : undefined;
+    let out: Record<string, Card> | null = null;
+    for (const k of drill.cardOf.values()) {
+      const c = cs[k];
+      if (c) {
+        if (study && c.due <= now && !studyKeys.current.has(k)) (out ??= { ...cs })[k] = { ...c, due: Infinity };
+      } else if (news && k !== next) {
+        (out ??= { ...cs })[k] = { box: 0, due: Infinity, right: 0, wrong: 0, last: 0 };
+      }
+    }
+    return out ?? cs;
+  };
 
   /** What happens at `p`, and the move it is about. Tested again: the
    *  line's next move — the opponent's played; one's own asked where due,
    *  shown where never met, played by itself where known and not due (all
    *  asked when every line counts). Reviewed: nothing until a step. */
-  const phaseAt = (p: PNode[], cs: Record<string, Card>, any: boolean, t: NewToday, rp: PNode[] | null, rv = reviewing): { phase: Phase; target: PNode | null } => {
+  const phaseAt = (p: PNode[], all: Record<string, Card>, any: boolean, t: NewToday, rp: PNode[] | null, rv = reviewing): { phase: Phase; target: PNode | null } => {
+    const cs = asked(all, !rp && !any);
     if (rp) {
       if (p.length >= rp.length) return { phase: "replayEnd", target: null };
       const move = rp[p.length];
@@ -251,7 +307,7 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
       if (sideToMove(p) !== color) return { phase: "opponent", target: move };
       const key = drill.cardOf.get(move);
       const card = key ? cs[key] : undefined;
-      const kind: Phase = !key ? "own" : !card ? "show" : any || card.due <= Date.now() ? "own" : "auto";
+      const kind: Phase = !key ? "own" : !card ? "show" : any || learnAsk.current.has(key) || card.due <= Date.now() ? "own" : "auto";
       return { phase: kind, target: move };
     }
     const step = nextStep(drill, p, cs, Date.now(), allowed(t, any), any);
@@ -264,6 +320,20 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
     setPath(p);
     setLastMove(p.length ? squares(p[p.length - 1].uci) : null);
     const next = phaseAt(p, cs, any, t, rp, rv);
+    // A new move: its stretch walked through first, then tested.
+    if (next.phase === "show" && !rp && next.target) {
+      const st = stretchFrom(drill, p, cs);
+      const full = [...p, ...st.moves];
+      learnAsk.current = new Set();
+      learnTest.current = false;
+      setLearning({ start: p.length, keys: st.newKeys, again: false });
+      setReplaying(full);
+      setReviewing(true);
+      setNote(null);
+      setPhase("review");
+      setTarget(full[p.length] ?? null);
+      return;
+    }
     setPhase(next.phase);
     setTarget(next.target);
   };
@@ -277,6 +347,7 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
 
   /** A new line of the drill. */
   const startLine = (cs: Record<string, Card>, any: boolean, t: NewToday = today) => {
+    endLearning();
     answered.current = new Set();
     setReplaying(null);
     setReviewing(false);
@@ -322,6 +393,7 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
 
   /** One of the session's lines, in the mode at hand. */
   const openLine = (ls: LineRec[], i: number) => {
+    endLearning();
     setCursor(i);
     if (reviewing) reviewLine(ls[i].moves); else testAgain(ls[i].moves);
   };
@@ -369,9 +441,87 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
   /** A step through the line reviewed, to the ply `to` (clamped). */
   const step = (to: number) => {
     if (!replaying || !reviewing) return;
-    const at = Math.max(0, Math.min(replaying.length, to));
+    const at = Math.max(learning?.start ?? 0, Math.min(replaying.length, to));
     if (at !== path.length) go(replaying.slice(0, at));
   };
+
+  /** The stretch walked through, tested: its new moves met (shown), then
+   *  its moves of one's own asked from its start, the opponent's played. */
+  const testIt = () => {
+    if (!learning || !replaying || !cards) return;
+    const cs = { ...cards };
+    let met = 0;
+    for (const k of learning.keys) {
+      studyKeys.current.add(k);
+      if (cs[k]) continue;
+      const e = drillEvent(k, "shown");
+      cs[k] = applyEvent(undefined, "shown", e.at);
+      void store.record(e);
+      metHere.current.add(k);
+      taught.current++;
+      log?.shown(k);
+      met++;
+    }
+    let t = today;
+    if (met) {
+      t = { ...today, met: today.met + met };
+      setToday(t);
+      saveNewToday(t);
+      setTally((x) => ({ ...x, fresh: x.fresh + met }));
+    }
+    setCards(cs);
+    const moves = replaying, start = learning.start;
+    answered.current = new Set();
+    setMissedPlies([]);
+    setNote(null);
+    setReviewing(false);
+    learnAsk.current = new Set(learning.keys);
+    learnTest.current = true;
+    go(moves.slice(0, start), cs, anyLine, t, moves, false);
+  };
+
+  /** The stretch of the line at hand that the board is in, learnt again:
+   *  walked through, then tested — one's moves in it all asked. */
+  const learnAgain = () => {
+    const moves = replaying ?? atLine?.moves;
+    if (!moves?.length || !cards) return;
+    if (cursor === null && path.length && !replaying) keepLine();
+    const { start, end } = stretchOf(drill, moves, Math.min(path.length, moves.length - 1));
+    const full = moves.slice(0, Math.max(end, start + 1));
+    const keys = full.slice(start).flatMap((n) => drill.cardOf.get(n) ?? []);
+    learnAsk.current = new Set();
+    learnTest.current = false;
+    setLearning({ start, keys, again: true });
+    setReplaying(full);
+    setReviewing(true);
+    setNote(null);
+    go(full.slice(0, start), cards, anyLine, today, full, true);
+  };
+
+  // A test of a line done, with Auto on: on to the next line by itself, as
+  // at the drill's line end. A stretch's test done: learnt — a new one goes
+  // on likewise; one learnt again stays (test it again, review it).
+  useEffect(() => {
+    if (phase !== "replayEnd" || reviewing || !cards) return;
+    if (learnTest.current) {
+      const again = learning?.again;
+      // A new stretch's line joins the session's lines (‹ Previous); one
+      // learnt again is one of them already.
+      if (!again && replaying) {
+        const ls = [...lines, { moves: extend(replaying), missed: missedPlies }];
+        setLines(ls);
+        setCursor(ls.length - 1);
+      }
+      endLearning();
+      if (again || !autoNext) return;
+      const t = window.setTimeout(() => startLine(cards, anyLine), 1100);
+      return () => window.clearTimeout(t);
+    }
+    if (!autoNext) return;
+    const t = window.setTimeout(nextLine, 1100);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
 
   // The arrow keys, Home and End step through a review.
   useEffect(() => {
@@ -414,7 +564,7 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
     }
     if (phase === "opponent") {
       const t = window.setTimeout(() => {
-        const pick = opponentMove(drill, path, cards, Date.now(), anyLine, allowed());
+        const pick = opponentMove(drill, path, asked(cards, !anyLine), Date.now(), anyLine, allowed());
         if (!pick) { setPhase("lineDone"); return; }
         go([...path, pick]);
       }, 450);
@@ -443,6 +593,17 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
+  /** On to the study's next step, with what this one did. */
+  const nextStudyStep = () => study?.onNext?.({ reviewed: reviewed.current.size, fresh: taught.current });
+
+  // A study step done: with Auto on, on to the next by itself.
+  useEffect(() => {
+    if (phase !== "sessionDone" || anyLine || !autoNext || !study?.onNext) return;
+    const t = window.setTimeout(nextStudyStep, 1100);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, anyLine, autoNext]);
+
   /** An event kept, and the card as it now stands. */
   const keep = (key: string, kind: EventKind) => {
     const e = drillEvent(key, kind);
@@ -457,6 +618,8 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
     const key = drill.cardOf.get(node);
     if (!key || !cards || answered.current.has(key)) return cards ?? {};
     answered.current.add(key);
+    if (!metHere.current.has(key)) reviewed.current.add(key);
+    log?.answer(key, correct);
     setTally((t) => (correct ? { ...t, right: t.right + 1 } : { ...t, wrong: t.wrong + 1 }));
     return keep(key, correct ? "right" : "wrong");
   };
@@ -475,6 +638,10 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
       let cs = cards ?? {};
       let t = today;
       if (key && !cs[key]) {
+        studyKeys.current.add(key);
+        metHere.current.add(key);
+        taught.current++;
+        log?.shown(key);
         cs = keep(key, "shown");
         t = { ...today, met: today.met + 1 };
         setToday(t);
@@ -495,7 +662,7 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
     if (phase !== "own") return false;
     if (node) {
       // Right. Tested again, a move right moves no card on — it was just seen.
-      const cs = replaying ? cards ?? {} : answer(node, true);
+      const cs = replaying && !learnTest.current ? cards ?? {} : answer(node, true);
       setNote({ text: `✓ ${node.san}`, tone: "good" });
       go([...path, node], cs);
       return true;
@@ -535,18 +702,25 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
   const counts = cards ? cardCounts(drill, cards, Date.now()) : null;
   /** A new move where one has learnt another of one's own before, in the
    *  same position — the book's move changed: that move, in SAN. */
+  // The move: one shown, or — a stretch walked through — one's new move
+  // just played; `before`, the moves to its position.
   const knewInstead = useMemo(() => {
-    if (phase !== "show" || !target || !cards) return null;
-    const key = drill.cardOf.get(target);
-    if (!key || key.indexOf(":") < 0) return null;
+    if (!cards) return null;
+    const last = path.length ? path[path.length - 1] : null;
+    const walked = learning && reviewing && last && path.length > learning.start && sideToMove(path) !== color ? last : null;
+    const move = phase === "show" ? target : walked;
+    const before = phase === "show" ? path : path.slice(0, -1);
+    if (!move) return null;
+    const key = drill.cardOf.get(move);
+    if (!key || key.indexOf(":") < 0 || (walked && cards[key])) return null;
     const pos = key.slice(0, key.indexOf(":") + 1);
     const other = Object.entries(cards).find(([k, c]) => k !== key && k.startsWith(pos) && c.right + c.wrong > 0);
     if (!other) return null;
     const uci = other[0].slice(pos.length);
     try {
-      return new Chess(fenAfter(drill, path)).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san;
+      return { was: new Chess(fenAfter(drill, before)).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san, now: move.san };
     } catch { return null; }
-  }, [phase, target, cards, drill, path]);
+  }, [phase, target, cards, drill, path, learning, reviewing, color]);
   const fen = fenAfter(drill, path);
   const promotions = Object.fromEntries((replaying ? replaying.slice(path.length, path.length + 1) : nextMoves(drill, path)).filter((n) => n.uci.length === 5).map((n) => [n.uci.slice(0, 4), n.uci[4]]));
   const s = drill.session;
@@ -565,7 +739,8 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
   const bookCircles = reviewing && lastPlayed ? (lastPlayed.circles ?? []).map((c) => ({ square: c.slice(1, 3), color: bookColor(c[0]) })) : [];
   const bookLayer = bookArrows.length + bookCircles.length > 0;
   // Both: the kept choice, else the book's (the author's own); one: that one.
-  const shown: Layer | null = bookLayer && movesLayer ? (layer ?? "book") : bookLayer ? "book" : movesLayer ? "moves" : null;
+  // A stretch being learnt: the book's own, where it has them.
+  const shown: Layer | null = bookLayer && movesLayer ? (learning ? "book" : layer ?? "book") : bookLayer ? "book" : movesLayer ? "moves" : null;
   const arrows = shown === "book" ? bookArrows
     : shown === "moves" && target
       // The line's last: drawn on top.
@@ -609,6 +784,7 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
   // asked, and the status says whose.
   const split = phase === "own" ? disagreed(target ?? nextMoves(drill, path)[0]) : undefined;
   const status = phase === "loading" ? (loadError ? `Your cards could not be read: ${loadError}` : "Reading your cards…")
+    : learning && reviewing ? `${learning.again ? "Learning again" : `Learning new moves${study?.round && Number.isFinite(study.round.news) ? ` (${study.round.fresh + taught.current} of ${study.round.news} learnt)` : ""}`} — ${path.length < (replaying?.length ?? 0) ? "step through (▶), then Test" : "now Test"}`
     : phase === "review" ? "" // the toggle and the steps say it
     : phase === "own" ? (split ? `Your move — as in ${chapter.book.name}` : "Your move")
     : phase === "show" ? "New move — play it"
@@ -617,7 +793,7 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
     : phase === "lineDone" ? "Line done"
     : phase === "lineEnd" ? "Line done — Test it again, Review it, or Next"
     : phase === "replayEnd" ? (reviewing ? "End of the line — Test it, or Next" : "Test done — again, Review it, or Next")
-    : anyLine ? "Every line drilled" : reviewStep ? "Done in this chapter" : "Done for today";
+    : anyLine ? "Every line drilled" : study ? "Done in this chapter" : "Done for today";
   // The chapter's comment on the move at hand — in a review, the move just
   // played, where the line is being understood; in the drill and a test, the
   // move shown or missed (before, it could give away the move).
@@ -661,6 +837,7 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
       setPromoting(null);
     }
   };
+
 
   const learnMore = () => {
     if (!cards) return;
@@ -711,7 +888,7 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
       <div className="shrink-0 flex items-center gap-3 px-3 py-2 short:py-1 border-b border-outline/40">
         <div className="min-w-0 flex-1 short:flex short:items-baseline short:gap-2">
           <div className="text-body-md truncate short:text-label-md">{chapter.name}</div>
-          <div className="text-label-sm text-on-surface-variant truncate short:min-w-0">{reviewStep ? `${reviewStep.label} · ` : ""}{chapter.book.name} · as {color === "white" ? "White" : "Black"}</div>
+          <div className="text-label-sm text-on-surface-variant truncate short:min-w-0">{study ? `${study.label} · ` : ""}{chapter.book.name} · as {color === "white" ? "White" : "Black"}</div>
         </div>
         <div className="text-label-sm text-on-surface-variant tabular-nums whitespace-nowrap" title="This session: right · missed">
           <span className="text-success">{tally.right}</span> · <span className="text-error">{tally.wrong}</span>
@@ -741,10 +918,10 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
               <div className="flex-1 flex justify-center">
                 <div className="inline-flex rounded-full border border-outline/40 overflow-hidden" role="group" aria-label="Test or review">
                   {(["test", "review"] as const).map((m) => (
-                    <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m}
+                    <button key={m} onClick={() => learning && reviewing ? (m === "test" && testIt()) : setMode(m)} aria-pressed={mode === m}
                       title={m === "test" ? "Your moves asked where due, the opponent's played; a miss counts. At the end: the line again" : "Step through the line with its comments, the moves' figures and Stockfish at the end; nothing asked"}
                       className={`h-7 px-3 text-label-md ${mode === m ? "bg-secondary-container text-on-secondary-container" : "text-on-surface-variant hover:bg-on-surface/8"}`}>
-                      {m === "test" ? "Test" : "Review"}
+                      {m === "test" ? "Test" : learning && reviewing ? "Learn" : "Review"}
                     </button>
                   ))}
                 </div>
@@ -761,8 +938,8 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
             {/* Stepping through the review. */}
             {replaying && reviewing && (
               <div className="flex items-center gap-1">
-                {([["first", 0, "To the start (Home)"], ["back", path.length - 1, "A move back (←)"], ["on", path.length + 1, "A move on (→)"], ["last", replaying.length, "To the end (End)"]] as const).map(([icon, to, title], i) => {
-                  const off = i < 2 ? path.length === 0 : path.length >= replaying.length;
+                {([["first", learning?.start ?? 0, learning ? "To the stretch's start (Home)" : "To the start (Home)"], ["back", path.length - 1, "A move back (←)"], ["on", path.length + 1, "A move on (→)"], ["last", replaying.length, "To the end (End)"]] as const).map(([icon, to, title], i) => {
+                  const off = i < 2 ? path.length <= (learning?.start ?? 0) : path.length >= replaying.length;
                   return (
                     <button key={icon} onClick={() => step(to)} disabled={off} title={title} aria-label={title}
                       className="h-9 flex-1 inline-flex items-center justify-center rounded-md bg-surface-container text-on-surface hover:bg-on-surface/8 disabled:opacity-35">
@@ -773,6 +950,15 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
               </div>
             )}
             {status && <div className={`text-title-sm ${phase === "missed" ? "text-error" : phase === "show" ? "text-primary" : ""}`}>{status}</div>}
+            {/* A line known, gone hazy: its stretch learnt again. */}
+            {!learning && (phase === "review" || atEnd) && (
+              <div>
+                <button onClick={learnAgain} className={`${pill} border border-outline/60 text-primary hover:bg-primary/8`}
+                  title="Step through this stretch of the line — its comments, the book's arrows, the opponent's replies — then test it">
+                  Learn this stretch again
+                </button>
+              </div>
+            )}
             {/* A new move: the book's, and how it stands among the moves
                 played here (the figures in Moves). */}
             {phase === "show" && target && (
@@ -780,8 +966,8 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
             )}
             {/* The book's move here changed (a variation promoted): the one
                 known before is the habit to unlearn. */}
-            {phase === "show" && knewInstead && (
-              <div className="text-body-sm text-tertiary">Changed: the book now plays {target!.san} here — you knew {knewInstead}.</div>
+            {knewInstead && (
+              <div className="text-body-sm text-tertiary">Changed: the book now plays {knewInstead.now} here — you knew {knewInstead.was}.</div>
             )}
             {phase !== "show" && note && (
               <div className={`text-body-sm ${note.tone === "bad" ? "text-on-surface" : note.tone === "good" ? "text-success" : "text-on-surface-variant"}`}>{note.text}</div>
@@ -789,19 +975,19 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
             {phase === "sessionDone" && !anyLine && (
               <div className="text-body-sm">
                 {tally.right + tally.wrong} reviewed · {tally.fresh} new
-                {!dueOnly && counts && counts.fresh > 0 && perDay > 0 && (
+                {!study && counts && counts.fresh > 0 && perDay > 0 && (
                   <> · {counts.fresh} new left in these lines — about {Math.ceil(counts.fresh / perDay)} {Math.ceil(counts.fresh / perDay) === 1 ? "day" : "days"} at {perDay} a day</>
                 )}
               </div>
             )}
             {phase === "sessionDone" && cards && (
               <div className="flex gap-2 flex-wrap pb-1">
-                {reviewStep?.onNext && (
-                  <button onClick={reviewStep.onNext} className={`${pill} bg-primary text-on-primary`}>
-                    {reviewStep.nextLabel ?? "Next chapter ›"}
+                {study?.onNext && (
+                  <button onClick={nextStudyStep} className={`${pill} bg-primary text-on-primary`}>
+                    {study.nextLabel ?? "Next ›"}
                   </button>
                 )}
-                {!anyLine && !dueOnly && budgetUsed && counts && counts.fresh > 0 && (
+                {!anyLine && !study && budgetUsed && counts && counts.fresh > 0 && (
                   <button onClick={learnMore} className={`${pill} bg-primary text-on-primary`}>
                     Learn {Math.min(perDay, counts.fresh)} more today
                   </button>
@@ -890,11 +1076,13 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
               )}
             </>)}
             {tab === "engine" && (<>
-              <div className="text-body-sm">
-                {evalHere
-                  ? <>This position: <span className="font-semibold tabular-nums">{fmtEval(evalHere)}</span><span className="text-on-surface-variant"> · a stored evaluation</span></>
-                  : <span className="text-on-surface-variant">No stored evaluation of this position.</span>}
-              </div>
+              {/* The position's stored evaluation, where it has one — at the
+                  line's end the end's, below, is this position's. */}
+              {evalHere && !(lineMoves && path.length >= lineMoves.length && endEval) && (
+                <div className="text-body-sm">
+                  This position: <span className="font-semibold tabular-nums">{fmtEval(evalHere)}</span><span className="text-on-surface-variant"> · a stored evaluation</span>
+                </div>
+              )}
               {lineMoves ? (() => {
                 // Checkmate or stalemate: nothing for Stockfish there.
                 const over = endEval ? null : lineOver(drill, lineMoves);
@@ -906,12 +1094,11 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
                 ) : over ? (
                   <div className="text-body-sm">End of the line: <span className="font-semibold">{over}</span>.</div>
                 ) : (
-                  <div className="text-label-sm text-on-surface-variant">No engine evaluation of the line's end yet — analyse the chapter on the computer (Stockfish at the ends of the lines).</div>
+                  <div className="text-label-sm text-on-surface-variant">No engine evaluation of {path.length >= lineMoves.length ? "this position" : "the line's end"}.</div>
                 );
               })() : (
                 <div className="text-label-sm text-on-surface-variant">The end of the line, once the line is done: the opponent may still turn either way.</div>
               )}
-              <div className="text-label-sm text-on-surface-variant">From White's side. No engine runs here; the figures come with the chapter.</div>
             </>)}
             {tab === "reference" && (<>
               {bookChoice.length > 0 && (
@@ -948,7 +1135,11 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
               )}
               {/* The database's moves from the position on the board, as the
                   book's above. */}
-              <MoveStats move={bookNext} ply={path.length} stats={statsHere()} own={sideToMove(path) === color} />
+              <MoveStats move={bookNext} ply={path.length} stats={statsHere()} own={sideToMove(path) === color} analysed={!!chapter.start.stats}
+                markOf={sideToMove(path) !== color ? (san) => {
+                  const n = bookHere.find((x) => bareSan(x.san) === bareSan(san));
+                  return !n ? "none" : drill.inSession.has(n) ? "lines" : "book";
+                } : undefined} />
               {chapter.mine && mineHere && mineHere.games > 0 && (
                 <div className="text-label-md">
                   <span className="text-on-surface-variant">Your games through here: </span>
@@ -991,13 +1182,19 @@ export default function DrillView({ chapter, store, onClose, review: reviewStep,
               </div>
               <div className="text-body-sm text-on-surface-variant space-y-1">
                 <div>{s.lines.length} of {s.of} lines · {Math.round(s.coverage * 100)}% of the games</div>
-                {counts && <div>{counts.total} moves · {counts.fresh} new · {counts.due} due</div>}
-                {reviewStep?.outside != null && outsideNote(reviewStep.outside, coverage, cut) && (
-                  <div className="text-tertiary">{outsideNote(reviewStep.outside, coverage, cut)}</div>
+                {study?.round && (
+                  <div className="text-on-surface">
+                    Round {study.round.n}: {study.round.reviewed + reviewed.current.size} of {study.round.reviews} reviewed
+                    {" · "}{study.round.fresh + taught.current}{Number.isFinite(study.round.news) ? ` of ${study.round.news}` : ""} new
+                  </div>
+                )}
+                {study?.book && cards && (() => { const b = study.book(cards); return <div>The book: {b.due} due · {b.fresh} new</div>; })()}
+                {counts && <div>{study ? `This chapter${study.round?.chapter ? ` (${study.round.chapter.n} of ${study.round.chapter.of} to review)` : ""}: ` : ""}{counts.total} moves · {counts.fresh} new · {counts.due} due</div>}
+                {study?.outside != null && outsideNote(study.outside, coverage, cut) && (
+                  <div className="text-tertiary">{outsideNote(study.outside, coverage, cut)}</div>
                 )}
                 {perDay > 0 && <div>New today: {today.met} of {budget}</div>}
                 <div>This session: <span className="text-success">{tally.right} right</span> · <span className="text-error">{tally.wrong} missed</span>{tally.fresh > 0 && <> · {tally.fresh} new</>}</div>
-                <div>{lines.length} {lines.length === 1 ? "line" : "lines"} so far{cursor !== null && <> · at line {cursor + 1}</>}</div>
               </div>
             </>)}
           </div>

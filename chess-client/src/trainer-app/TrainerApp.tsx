@@ -4,16 +4,19 @@
 // docs/design/opening-repertoire.md, "Taking chapters to the phone".
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { hasComments, validate, type LpdoChapter, type PNode } from "../trainer/format";
+import { hasComments, validate, type LpdoChapter, type PNode, type Side } from "../trainer/format";
+import StudyLogView from "../trainer/StudyLogView";
+import { startSession, studiedToday } from "../trainer/studyLog";
 import { promoteInPackage } from "../trainer/promote";
 import { bookReview, chapterReview, type ChapterReview } from "../trainer/bookReview";
-import { buildDrill, cardCounts, drillCoverage, drillCut, newPerDay, newToday, type Card } from "../trainer/drill";
+import { buildDrill, cardCounts, drillCoverage, drillCut, type Card } from "../trainer/drill";
 import DrillView from "../trainer/DrillView";
-import ReviewRun, { reviewSteps, type ReviewStep } from "../trainer/ReviewRun";
+import StudyRun, { type StudyChapter } from "../trainer/StudyRun";
+import DrillSettings from "../trainer/DrillSettings";
 import ScanView from "./ScanView";
 import ServerView from "./ServerView";
 import { cardStore, deleteChapter, keepData, listChapters, loadPrefs, saveChapter, savePrefs, type Prefs } from "./db";
-import { conflictMap, loadLink, promoteOnServer, loadSyncState, saveLink, shareSettingsFromPhone, sync, syncingCardStore, type Link, type SyncState } from "./sync";
+import { setChapterActive, conflictMap, loadLink, promoteOnServer, loadSyncState, saveLink, shareSettingsFromPhone, sync, syncingCardStore, type Link, type SyncState } from "./sync";
 
 const syncedAt = (iso: string | null) => {
   if (!iso) return "";
@@ -62,8 +65,11 @@ export default function TrainerApp() {
   const [chapters, setChapters] = useState<LpdoChapter[] | null>(null);
   const [cards, setCards] = useState<Record<string, Card>>({});
   const [drilling, setDrilling] = useState<LpdoChapter | null>(null);
+  // A chapter's drill: logged (studyLog), a session a drill.
+  const drillLog = useMemo(() => drilling && startSession({ kind: "drill", book: drilling.book.name, color: drilling.book.color, chapter: drilling.name, chapterId: drilling.chapter.id }), [drilling]);
+  const [logOpen, setLogOpen] = useState(false);
   // The daily review of a book: its steps.
-  const [reviewing, setReviewing] = useState<{ steps: ReviewStep[]; outside: number } | null>(null);
+  const [studying, setStudying] = useState<{ book: string; color: Side; chapters: StudyChapter[]; outside: number } | null>(null);
   // The server: linked or not, the last sync, a sync going on (its step).
   const [link, setLink] = useState<Link | null>(null);
   const [syncState, setSyncState] = useState<SyncState | null>(null);
@@ -151,12 +157,34 @@ export default function TrainerApp() {
     }
   }
 
+  // A chapter being taken in or left out (its id), on the server, then synced.
+  const [switching, setSwitching] = useState<number | null>(null);
+  // The open book's chapters being managed — ticked in or out — rather than
+  // drilled; left when the book is.
+  const [managing, setManaging] = useState(false);
+  useEffect(() => setManaging(false), [openBook]);
+  async function setActive(id: number, name: string, active: boolean) {
+    if (!link || switching != null || syncing) return;
+    if (!active && !window.confirm(`Untick “${name}”?\n\nIt is removed from this phone and switched off in your repertoire, on the computer too. It stays listed here, greyed: tick it again to bring it back — with your progress on its moves.`)) return;
+    setSwitching(id);
+    try {
+      await setChapterActive(link, id, active);
+      await runSync();
+    } catch (e) {
+      setNote({ text: `Not changed: ${e instanceof Error ? e.message : String(e)}`, error: true });
+    } finally {
+      setSwitching(null);
+    }
+  }
+
   async function remove(c: LpdoChapter) {
     if (!window.confirm(`Remove “${c.name}” from this phone? What you have learnt is kept, should you add it again.`)) return;
     await deleteChapter(c);
     await load();
   }
 
+  // Bumped when the settings are changed here: the figures counted again.
+  const [, setSettingsRev] = useState(0);
   const coverage = drillCoverage();
   const cut = drillCut();
   const conflicts = useMemo(() => (syncState ? conflictMap(syncState) : undefined), [syncState]);
@@ -171,23 +199,25 @@ export default function TrainerApp() {
     }
     return out;
   }, [chapters, cards, coverage, cut]);
-  // Each book's review: its moves due today (each card once, on the drill's
-  // lines), those due only on lines left out, and its steps — the chapters
-  // with moves due, then the learning chapter.
-  const reviews = useMemo(() => {
-    const out = new Map<string, { due: number; outside: number; steps: ReviewStep[]; learning: boolean }>();
+  // Each book's study: its moves due today (each card once, on the drill's
+  // lines) and new, those due only on lines left out, and its chapters.
+  const studies = useMemo(() => {
+    const out = new Map<string, { total: number; due: number; fresh: number; outside: number; chapters: StudyChapter[] }>();
     if (!chapters) return out;
-    const t = newToday(), perDay = newPerDay();
-    const newLeft = perDay === 0 || t.met < perDay + t.extra;
     for (const { book, color, chapters: cs } of byBook(chapters)) {
-      const learningId = syncState?.books.find((b) => b.name === book && b.color === color)?.learning_chapter_id ?? null;
       const parts = cs.flatMap((c) => figures.get(c.chapter.id)?.review ?? []);
-      const rows = parts.map((r) => ({ id: r.id, name: r.name, due: r.due, fresh: r.id === learningId ? r.fresh : 0 }));
-      const { due, outside } = bookReview(parts);
-      out.set(`${book}\u0000${color}`, { due, outside, steps: reviewSteps(rows, learningId, newLeft), learning: learningId != null });
+      const rows = parts.map((r) => ({ id: r.id, name: r.name, due: r.due, fresh: r.fresh }));
+      const { total, due, fresh, outside } = bookReview(parts);
+      out.set(`${book}\u0000${color}`, { total, due, fresh, outside, chapters: rows });
     }
     return out;
-  }, [chapters, cards, syncState, figures]);
+  }, [chapters, figures]);
+  // The moves of the chapters left out, on the drill's lines as for the others.
+  const offTotals = useMemo(() => {
+    const out = new Map<number, number>();
+    for (const o of syncState?.off ?? []) if (o.pkg) out.set(o.id, new Set(buildDrill(o.pkg, coverage, cut).cardOf.values()).size);
+    return out;
+  }, [syncState, coverage, cut]);
   const store = link ? syncingCardStore : cardStore;
   /** One's move made the main one, in a chapter the sync brought: on the
    *  server, then in the package here (kept, for the drill offline). */
@@ -200,9 +230,16 @@ export default function TrainerApp() {
         await saveChapter(c);
       }
     : undefined;
-  const backToList = () => { setDrilling(null); setReviewing(null); void load(); void runSync(); };
+  const backToList = () => { setDrilling(null); setStudying(null); void load(); void runSync(); };
 
   if (scanning) return <ScanView onDone={scanned} onCancel={stopScan} />;
+  if (logOpen) {
+    return (
+      <div className="h-[100dvh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-surface">
+        <StudyLogView onClose={() => setLogOpen(false)} />
+      </div>
+    );
+  }
   if (serverOpen) {
     return <ServerView link={link} onClose={() => setServerOpen(false)}
       onSave={(l) => { void saveLink(l); setLink(l); setServerOpen(false); if (l) void runSync(l); else setNote({ text: "Unlinked from the server" }); }} />;
@@ -212,18 +249,17 @@ export default function TrainerApp() {
   if (drilling) {
     return (
       <div className={screen}>
-        <DrillView chapter={drilling} store={store} conflicts={conflicts} onClose={backToList}
+        <DrillView chapter={drilling} store={store} conflicts={conflicts} onClose={backToList} log={drillLog ?? undefined}
           onPromote={promote && fromServer(drilling) ? (path) => promote(drilling, path) : undefined} />
       </div>
     );
   }
-  if (reviewing) {
+  if (studying) {
     const byId = new Map((chapters ?? []).map((c) => [c.chapter.id, c]));
     return (
       <div className={screen}>
-        <ReviewRun steps={reviewing.steps} outside={reviewing.outside} store={store} conflicts={conflicts} onClose={backToList} onPromote={promote}
-          load={async (id) => { const c = byId.get(id); if (!c) throw new Error("That chapter is no longer on this phone."); return c; }}
-          noLearning={<span>New moves come from the book's learning chapter: choose one on the computer, in the chapter's ⋯ menu.</span>} />
+        <StudyRun book={studying.book} color={studying.color} chapters={studying.chapters} outside={studying.outside} store={store} conflicts={conflicts} onClose={backToList} onPromote={promote}
+          load={async (id) => { const c = byId.get(id); if (!c) throw new Error("That chapter is no longer on this phone."); return c; }} />
       </div>
     );
   }
@@ -231,6 +267,10 @@ export default function TrainerApp() {
   // The books as the setting shows them: one colour's, or both.
   const books = byBook((chapters ?? []).filter((c) => !prefs || prefs.color === "both" || c.book.color === prefs.color));
   const favouriteChapters = (chapters ?? []).filter((c) => favourites.has(c.chapter.id));
+  // A book's chapters: only the favourites, where so chosen (not while they
+  // are being managed — every chapter is ticked in or out there).
+  const favouritesOnly = !!prefs?.favouritesOnly;
+  const shownFavouritesOnly = favouritesOnly && !managing;
   const open = openBook === FAVOURITES
     ? (favouriteChapters.length ? { title: "★ Favourites", color: null, chapters: favouriteChapters } : null)
     : (() => {
@@ -238,22 +278,24 @@ export default function TrainerApp() {
         return b ? { title: b.book, color: b.color, chapters: b.chapters } : null;
       })();
   const chip = "h-8 px-3 rounded-full text-label-md";
-  /** The book's review button: its moves due today, then new ones. */
-  const reviewButton = (book: string, color: string) => {
-    const r = reviews.get(bookKey(book, color));
+  /** The book's Study button: its moves due today / new ones to learn. */
+  const studyButton = (book: string, color: string) => {
+    const r = studies.get(bookKey(book, color));
     if (!r) return null;
     return (
-      <button onClick={(e) => { e.stopPropagation(); setReviewing({ steps: r.steps, outside: r.outside }); }}
-        className={`shrink-0 ${chip} ${r.due > 0 ? "bg-secondary-container text-on-secondary-container" : "text-primary"}`}>
-        Review{r.due > 0 ? ` · ${r.due}` : ""}
+      <button onClick={(e) => { e.stopPropagation(); setStudying({ book, color: color as Side, chapters: r.chapters, outside: r.outside }); }}
+        aria-label={`Study: ${r.due} due, ${r.fresh} new`}
+        className={`shrink-0 ${chip} ${r.due > 0 || r.fresh > 0 ? "bg-secondary-container text-on-secondary-container" : "text-primary"}`}>
+        Study{r.due > 0 || r.fresh > 0 ? ` · ${r.due}/${r.fresh}` : ""}
       </button>
     );
   };
   const chapterRow = (c: LpdoChapter, withBook: boolean) => {
     const n = figures.get(c.chapter.id)?.n ?? { total: 0, due: 0, fresh: 0 };
+    const managed = managing && !!link && fromServer(c);
     return (
       <li key={c.chapter.id} className="flex items-center gap-2">
-        <button onClick={() => setDrilling(c)} className="flex-1 min-w-0 text-left px-2 py-2.5 active:bg-on-surface/8 rounded-md">
+        <button onClick={() => (managed ? void setActive(c.chapter.id, c.name, false) : managing ? undefined : setDrilling(c))} className="flex-1 min-w-0 text-left px-2 py-2.5 active:bg-on-surface/8 rounded-md">
           <div className="text-body-lg truncate">{c.name}</div>
           {withBook && <div className="text-label-sm text-on-surface-variant truncate">{c.book.name} · as {asColor(c.book.color)}</div>}
           <div className="text-label-md mt-0.5 truncate">
@@ -265,16 +307,44 @@ export default function TrainerApp() {
             sent {sentOn(c.sent)} · {hasComments(c) ? "with comments" : "no comments"}
           </div>
         </button>
-        <button onClick={() => toggleFavourite(c.chapter.id)} aria-pressed={favourites.has(c.chapter.id)}
-          aria-label={favourites.has(c.chapter.id) ? `Remove ${c.name} from the favourites` : `Make ${c.name} a favourite`}
-          className={`shrink-0 w-10 h-10 rounded-full text-title-md active:bg-on-surface/8 ${favourites.has(c.chapter.id) ? "text-warning" : "text-on-surface-variant"}`}>
-          {favourites.has(c.chapter.id) ? "★" : "☆"}
-        </button>
-        <button onClick={() => void remove(c)} aria-label={`Remove ${c.name}`}
-          className="shrink-0 w-10 h-10 rounded-full text-on-surface-variant active:bg-on-surface/8">✕</button>
+        {managed ? activeBox(c.chapter.id, c.name, true) : !managing && (<>
+          <button onClick={() => toggleFavourite(c.chapter.id)} aria-pressed={favourites.has(c.chapter.id)}
+            aria-label={favourites.has(c.chapter.id) ? `Remove ${c.name} from the favourites` : `Make ${c.name} a favourite`}
+            className={`shrink-0 w-10 h-10 rounded-full text-title-md active:bg-on-surface/8 ${favourites.has(c.chapter.id) ? "text-warning" : "text-on-surface-variant"}`}>
+            {favourites.has(c.chapter.id) ? "★" : "☆"}
+          </button>
+          {/* A chapter sent by QR code or file: taken off here. (One the
+              sync brought is left out in Manage chapters.) */}
+          {!(link && fromServer(c)) && (
+            <button onClick={() => void remove(c)} aria-label={`Remove ${c.name}`}
+              className="shrink-0 w-10 h-10 rounded-full text-on-surface-variant active:bg-on-surface/8">✕</button>
+          )}
+        </>)}
       </li>
     );
   };
+  /** In the active repertoire (and so on this phone), or left out: ticked
+   *  or not, the tick changing it on the server. */
+  const activeBox = (id: number, name: string, on: boolean) => (
+    <label className="shrink-0 w-10 h-10 flex items-center justify-center" title={on ? "Untick to remove it from this phone" : "Tick to sync it to this phone"}>
+      {switching === id
+        ? <span className="text-on-surface-variant">…</span>
+        : <input type="checkbox" checked={on} disabled={switching != null || !!syncing}
+            onChange={(e) => void setActive(id, name, e.target.checked)}
+            aria-label={on ? `Untick ${name}: remove it from this phone` : `Tick ${name}: sync it to this phone`} className="w-5 h-5 accent-primary" />}
+    </label>
+  );
+  /** A chapter of the book left out of the active repertoire: not on this
+   *  phone, listed to be taken in. */
+  const offRow = (o: SyncState["off"][number]) => (
+    <li key={`off-${o.id}`} className="flex items-center gap-2">
+      <button onClick={() => void setActive(o.id, o.name, true)} className="flex-1 min-w-0 text-left px-2 py-2.5 text-on-surface-variant active:bg-on-surface/8 rounded-md">
+        <div className="text-body-lg truncate">{o.name}</div>
+        {offTotals.has(o.id) && <div className="text-label-md mt-0.5 truncate">{offTotals.get(o.id)} moves</div>}
+      </button>
+      {activeBox(o.id, o.name, false)}
+    </li>
+  );
   return (
     <div className="min-h-[100dvh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-surface text-on-surface flex flex-col">
       <header className="px-4 py-3 flex items-center gap-3 border-b border-outline/40">
@@ -310,6 +380,9 @@ export default function TrainerApp() {
         <div className={`mx-4 mt-3 text-body-sm ${note.error ? "text-error" : "text-success"}`}>{note.text}</div>
       )}
 
+      {/* The drill's settings: the books' and chapters' figures follow them. */}
+      {!!chapters?.length && <DrillSettings className="mx-4 mt-3" onChange={() => setSettingsRev((n) => n + 1)} />}
+
       <main className="flex-1 px-2 py-2">
         {chapters === null ? (
           <p className="p-4 text-body-md text-on-surface-variant">Loading…</p>
@@ -329,12 +402,49 @@ export default function TrainerApp() {
             <h2 className="flex-1 min-w-0 truncate">
               <span className="text-title-sm font-semibold">{open.title}</span>
               {open.color && <span className="text-label-md text-on-surface-variant"> · as {asColor(open.color)}</span>}
+              {open.color && studies.get(bookKey(open.title, open.color)) && (
+                <span className="text-label-md text-on-surface-variant"> · {studies.get(bookKey(open.title, open.color))!.total} moves</span>
+              )}
             </h2>
-            {open.color && reviewButton(open.title, open.color)}
+            {!managing && open.color && studyButton(open.title, open.color)}
           </div>
+          {/* Only the favourites shown, or every chapter; the book's chapters
+              ticked in or out — those on this phone, and those left out:
+              Manage chapters, and Done, in the one place. */}
+          {open.color && (
+            <div className="px-2 py-1 flex items-center gap-2 border-b border-outline/40">
+              {managing ? (
+                <span className="flex-1 min-w-0 truncate text-label-md text-on-surface-variant">Tick the chapters to have on this phone</span>
+              ) : (
+                <span className="flex-1 min-w-0">
+                  <button onClick={() => changePrefs({ favouritesOnly: !favouritesOnly })} aria-pressed={favouritesOnly}
+                    className={`${chip} ${favouritesOnly ? "bg-secondary-container text-on-secondary-container" : "border border-outline/60 text-on-surface-variant"}`}>
+                    <span className={favouritesOnly ? "text-warning" : ""}>★</span> Favourites only
+                  </button>
+                </span>
+              )}
+              {link && (managing
+                ? <button onClick={() => setManaging(false)} className={`shrink-0 ${chip} bg-primary text-on-primary`}>Done</button>
+                : <button onClick={() => setManaging(true)} className={`shrink-0 ${chip} text-primary active:bg-primary/8`}>Manage chapters</button>)}
+            </div>
+          )}
           <ul className="divide-y divide-outline/30">
-            {open.chapters.map((c) => chapterRow(c, !open.color))}
+            {(() => {
+              // The book's chapters left out, among the others in the book's order.
+              const off = managing && open.color && link ? (syncState?.off ?? []).filter((o) => o.book === open.title && o.color === open.color) : [];
+              const rows = [
+                ...open.chapters.filter((c) => !shownFavouritesOnly || favourites.has(c.chapter.id))
+                  .map((c) => ({ ord: c.chapter.ord ?? Infinity, row: () => chapterRow(c, !open.color) })),
+                ...off.map((o) => ({ ord: o.ord, row: () => offRow(o) })),
+              ];
+              return (off.length ? rows.sort((a, b) => a.ord - b.ord) : rows).map((r) => r.row());
+            })()}
           </ul>
+          {shownFavouritesOnly && !open.chapters.some((c) => favourites.has(c.chapter.id)) && (
+            <p className="p-4 text-body-md text-on-surface-variant">
+              No favourites in this book yet. Turn ★ Favourites only off, and tap ☆ on the chapters you want here.
+            </p>
+          )}
         </>) : (<>
           {/* The books: one colour's or both. */}
           {prefs && (
@@ -347,6 +457,9 @@ export default function TrainerApp() {
                   </button>
                 ))}
               </div>
+              <span className="flex-1" />
+              {/* What was studied, today and the last 30 days. */}
+              <button onClick={() => setLogOpen(true)} className={`${chip} text-primary active:bg-primary/8`}>Log</button>
             </div>
           )}
           <ul className="divide-y divide-outline/30">
@@ -359,15 +472,16 @@ export default function TrainerApp() {
                       {favouriteChapters.length} {favouriteChapters.length === 1 ? "chapter" : "chapters"}, of every book
                     </span>
                   </span>
-                  <span className="shrink-0 text-title-md text-on-surface-variant">›</span>
                 </button>
               </li>
             )}
             {books.map(({ book, color, chapters: cs }) => {
-              // What is due shows on the review button: each move once, however many chapters have it.
-              const known = cs.every((c) => { const n = figures.get(c.chapter.id)?.n; return !n || n.due + n.fresh === 0; });
+              // The book's moves, each once however many chapters have it;
+              // what is due and new shows on the Study button.
+              const r = studies.get(bookKey(book, color));
+              const known = !r || r.due + r.fresh === 0;
               return (
-                <li key={bookKey(book, color)} className="flex items-center gap-2">
+                <li key={bookKey(book, color)} className="flex items-center gap-2 pr-2">
                   <button onClick={() => setOpenBook(bookKey(book, color))} className="flex-1 min-w-0 text-left px-2 py-3 active:bg-on-surface/8 rounded-md">
                     <div className="text-body-lg truncate">
                       <span className="font-semibold">{book}</span>
@@ -375,11 +489,20 @@ export default function TrainerApp() {
                     </div>
                     <div className="text-label-md mt-0.5 truncate text-on-surface-variant">
                       {cs.length} {cs.length === 1 ? "chapter" : "chapters"}
+                      {(() => { const off = link ? (syncState?.off ?? []).filter((o) => o.book === book && o.color === color).length : 0; return off ? <> ({off} left out)</> : null; })()}
+                      {r && <> · {r.total} {r.total === 1 ? "move" : "moves"}</>}
                       {known && <> · <span className="text-success">all known</span></>}
                     </div>
+                    {(() => {
+                      const d = studiedToday(book, color);
+                      return d.rounds + d.reviewed + d.fresh > 0 ? (
+                        <div className="text-label-sm text-on-surface-variant truncate">
+                          Studied today: {d.rounds ? `${d.rounds} ${d.rounds === 1 ? "round" : "rounds"}` : "a round begun"}
+                        </div>
+                      ) : null;
+                    })()}
                   </button>
-                  {reviewButton(book, color)}
-                  <span aria-hidden className="shrink-0 pr-2 text-title-md text-on-surface-variant">›</span>
+                  {studyButton(book, color)}
                 </li>
               );
             })}

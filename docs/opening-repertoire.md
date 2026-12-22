@@ -381,49 +381,76 @@ Then the trainer syncs when it opens, after each drill or review, and on
 - the chapters of your active books come as they now are — a chapter changed
   on the computer (a variation promoted, a move added) is fetched again; one
   switched off or deleted leaves the phone; chapters sent by QR code or file
-  stay as they are;
+  stay as they are. In a book, **Manage chapters** (above its chapters; **Done**
+  to end) lists its chapters left out too, greyed, among the others: a tick takes one in (on the computer too) and the sync brings
+  it; unticking a chapter leaves it out — an introduction, say — and it
+  leaves the phone, what you learnt kept;
 - the drill's settings (**Lines**, **Cut rare ends**, **New a day**) are one
   for the phone and the computer;
-- each book has its **Review** here too, with its learning chapter.
+- each book has its **Study** here too.
 
 Without a connection the trainer drills as before; the answers wait for the
 next sync. Where a book's move changed, the move comes as new, and the drill
 says so: "Changed: the book now plays 14.Qxc7 here — you knew 14.Rxb4."
 
 The trainer opens on your books — White's, Black's or both — each with its
-**Review**; tap one for its chapters, in the book's order. **☆** makes a
+**Study**; tap one for its chapters, in the book's order. **☆** makes a
 chapter a favourite: **★ Favourites**, above the books, lists them from
 every book.
 
-## The daily review
+## Studying a book
 
 On the computer your progress is kept by the server: every answer, whichever
 drill it came from, and from it each move's schedule — one schedule for the
 whole repertoire. (The cards the desktop drill kept before are brought over
 the first time you drill.)
 
-**Review** on a book's row in the chapters' list — with the number of your
-moves due today across the book ("Review · 23") — goes through them:
-chapter after chapter in the book's order, only the chapters with moves due,
-on each chapter's lines as **Lines** and **Cut rare ends** set them (as its
-drill has them), and only the moves due there. A move in several chapters is
-asked once. A move you learnt on a line your settings now leave out keeps its
-schedule but is not asked; the review says how many there are ("3 moves due
-outside your lines … are not asked"), on the desktop also in the Review
-button's tip — raise **Lines**, or untick **Cut rare ends**, to have them
-again. When a chapter is done, **Next: <chapter> ›** goes on;
-the header says where you are ("Review · chapter 2 of 5"). Each chapter in
-the list shows its moves due today beside its name.
+**Study** on a book's row in the chapters' list — with your moves due today
+and those still new across the book, each move once ("Study · 23/15": 23
+due, 15 new) — drills the book's active
+chapters (those the phone syncs) as one, in **rounds**:
 
-New moves come from one chapter of the book, its **learning chapter**: ⋯ →
-**Learn new moves from this chapter** (marked *learning* in the list; **Stop
-learning new moves here** to have none). It comes last in the review, with
-its new moves up to the day's **New a day** — on its lines as **Lines** and
-**Cut rare ends** set them — and its moves due. Learn one chapter at a time,
-the lines you meet most first.
+1. **Moves due** — up to three times **New a day** of them (45 at 15 a day),
+   the most overdue first, whichever chapter they are in: each chapter in
+   turn asks its share, the others' moves played by themselves on the way.
+   A move in several chapters is asked once.
+2. **New moves** — up to **New a day** of them, the position with the most
+   games in the database first, whichever chapter it is in: a move in one
+   chapter may be followed by one in another. A move is never taught before
+   a new move of yours on the way to it. New moves are learnt a **stretch**
+   at a time — your moves on to the next position where the opponent has
+   more than one reply (at most 6 of yours), taken whole by the round. It
+   opens in **Learn** (Review, so named while learning) (the status says "Learning new moves", with how many
+   of the round's are learnt): you step through it (▶) with the chapter's
+   comments and the book's arrows; on the opponent's turn the **Moves** tab
+   marks their replies by the database *left out* (in the book, not in your
+   lines) or *not in book* (a gap to fill). Then **Test** asks your moves from the
+   stretch's start; a move missed comes back until you answer it right.
+   (A chapter's own **Drill** teaches its new moves the same way.) In any
+   line, **Learn this stretch again** walks you through the stretch you are
+   in and tests it — for a line gone hazy.
+
+Then: "Round 1 done — 45 reviewed · 15 new. Enough for today — or another
+round?" **Another round** goes on with the next 45 and 15 (the day's **New
+today** grows to make room); **Done** stops. With **New a day** set to *no
+limit* a round takes every move due, then every new one. With **Auto** on
+the study goes on from one chapter to the next by itself; off, **Next ›**.
+
+The day's rounds are kept on the device: opening **Study** again the same day
+goes on with the next round, and a round left part-way is taken up where it
+was. On the phone, **Log** shows what you studied — the last 30 days as a
+bar a day, this week's figures, and each day by book and chapter.
+
+Everything is on each chapter's lines as **Lines** and **Cut rare ends** set
+them (as its drill has them). A move you learnt on a line your settings now
+leave out keeps its schedule but is not asked; the study says how many there
+are ("3 moves due outside your lines … are not asked"), on the desktop also
+in the Study button's tip — raise **Lines**, or untick **Cut rare ends**, to
+have them again. The header says where you are ("Study · round 1 · review 2
+of 4"). Each chapter in the list shows its moves due today beside its name.
 
 **Drill** on a chapter works as before — before a game, say — on the same
-schedule: what it asks counts for the review, and its new moves for the day's.
+schedule: what it asks counts for the study, and its new moves for the day's.
 
 ### Where your books disagree
 

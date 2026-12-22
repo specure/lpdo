@@ -15,10 +15,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on from where you are. The next sync brings the chapter back as the server
   now has it. Offered for chapters synced from your server, while it is
   reached; in the daily Review too.
+- **Phone trainer: chapters taken in or left out** — **Manage chapters**,
+  above a book's chapters, ticks them in or out (**Done**, in its place, ends it). There
+  the chapters left out of the active repertoire are listed too, greyed, in
+  the book's order, with their moves: tick one to take it in, and the sync brings it. Untick a chapter
+  (an introduction, say) to leave it out: it leaves the phone, and the
+  computer's active repertoire too; what you learnt is kept. The book's row
+  says how many are left out.
+- **New moves learnt a stretch at a time** — a new move is no longer shown
+  alone: its stretch of the line (your moves on to the next position where
+  the opponent has more than one reply, at most 6 of yours) opens in
+  **Learn** (Review, so named here) first — ▶ through it, with its comments, the book's arrows and
+  the Moves tab, which marks the opponent's replies by the database (3% or
+  more) *left out* (in the book, not in your lines) or *not in book* (a
+  gap); the status says "Learning new moves (4 of 15 learnt)" — then
+  **Test** asks your moves from its start. Stretches go by the games of their first position;
+  a round takes them whole. In any line, **Learn this stretch again** does
+  the same for a stretch gone hazy (a miss counts; the walk-through alone
+  changes nothing).
+- **Study log** — on the phone, **Log** (beside White · Both · Black) shows
+  what you studied: the last 30 days as a bar a day (moves reviewed and
+  new), this week's days, moves and time, the days running, and each day by
+  book (Study, its rounds) and chapter (drills): moves reviewed and new, the
+  share right at the first answer, the time (long pauses left out). Kept on
+  the device. A book's row says what was studied today.
+- **Study: the day's rounds go on** — opening Study again the same day goes
+  on with the next round's number, and a round left part-way is taken up
+  where it was (what it still owes of its 45 and 15); the round's end adds
+  the day's totals. Kept on the device.
+- **Phone trainer: ★ Favourites only** — above a book's chapters, shows
+  only the chapters you starred (☆); kept on the phone until turned off.
 - **Drill: a move in the Moves tab opens its line** — a move tapped in the
   book's moves is reviewed, its line, as one tapped in the Tree tab.
 
 ### Changed
+- **A book's Review is now Study, in rounds** — **Study** on a book (on the
+  phone and on the computer) drills its active chapters as one, round by
+  round: up to three times **New a day** of your moves due (45 at 15 a day),
+  the most overdue first across the chapters, then up to **New a day** new
+  moves, the position with the most games in the database first, across the
+  chapters (never a move before a new move of yours on the way to it; a
+  chapter's own drill teaches its new moves in the same order). After a round: enough
+  for today, or **Another round**. The button shows the book's moves due and
+  new ("Study · 23/15"); in a study the Session tab shows the round's
+  progress and the book's totals. A book shows its moves in all, each once (on
+  the phone under its name, on the computer beside Study). **Lines**, **Cut rare ends** and **New a day** are
+  also set above the books and chapters (on the phone) and above a book's
+  chapters (on the computer), whose figures follow them. With **Auto** on it goes from chapter to
+  chapter by itself. The book's *learning chapter* is gone — new moves come
+  from every active chapter — and with it ⋯ → **Learn new moves from this
+  chapter** and the *learning* mark. Before, the review taught new moves only
+  from the learning chapter, and none where no chapter was chosen.
 - **Daily review: on your lines** — a book's review asked every main line of
   each chapter, whatever **Lines** and **Cut rare ends** said (only the
   learning chapter followed them), and counted its moves due the same way.
@@ -38,7 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   miss went on by itself, one with a miss stopped). On (filled): the next
   line starts by itself — one with a miss stays in the session's lines,
   ‹ Previous; off: every line stops at its end, with Test it again, Review it
-  or Next. Kept per device.
+  or Next. Kept per device. A line tested again (after **Review**, say) goes
+  on by itself too when its test is done.
 - **Phone trainer: books first** — the trainer opens on the books, each with
   its **Review**; a book opens on its chapters. **★ Favourites** above the
   books lists the favourite chapters of every book (it replaces the
