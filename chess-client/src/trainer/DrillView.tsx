@@ -766,8 +766,14 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
     setCursor(next.length - 1);
     reviewLine(moves, at);
   };
-  /** Another of the chapter's moves here reviewed instead. */
-  const reviewBranch = (n: PNode) => openLineThrough([...path, n], path.length);
+  /** One of the chapter's moves here played: the line's own, a step on in
+   *  its review; another, its line reviewed from there instead (a stretch
+   *  being learnt left — its new moves come again). */
+  const reviewBranch = (n: PNode) => {
+    if (reviewing && replaying?.[path.length] === n) { step(path.length + 1); return; }
+    endLearning();
+    openLineThrough([...path, n], path.length + 1);
+  };
   const budgetUsed = perDay > 0 && today.met >= budget;
   const boardActive = phase === "own" || phase === "show" || phase === "missed";
   const mode: Mode = reviewing ? "review" : "test";
@@ -1158,7 +1164,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
                     const line = n === bookNext;
                     return (
                       <div key={n.uci} className={`flex items-center gap-2 ${line ? "text-on-surface font-medium" : "text-on-surface-variant"}`}>
-                        <button onClick={() => reviewBranch(n)} disabled={!cards} title="Review this line"
+                        <button onClick={() => reviewBranch(n)} disabled={!cards} title="Play this move: its line reviewed"
                           className="w-16 shrink-0 font-mono truncate text-left rounded-sm underline-offset-2 hover:underline hover:bg-on-surface/8">
                           {Math.floor(path.length / 2) + 1}{path.length % 2 ? "…" : "."}{n.san}
                         </button>
@@ -1178,7 +1184,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
                   })}
                   {promoteError && <div className="text-error">{promoteError}</div>}
                   <div className="text-label-sm text-on-surface-variant">
-                    A move tapped: its line reviewed{onPromote && ownHere ? " · Make main: your move here from now on" : ""}.
+                    A move tapped: played, its line reviewed{onPromote && ownHere ? " · Make main: your move here from now on" : ""}.
                   </div>
                 </div>
               )}
