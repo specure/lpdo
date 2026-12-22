@@ -419,11 +419,12 @@ chapters (those the phone syncs) as one, in **rounds**:
    chapter may be followed by one in another. A move is never taught before
    a new move of yours on the way to it. New moves are learnt a **stretch**
    at a time — your moves on to the next position where the opponent has
-   more than one reply (at most 6 of yours), taken whole by the round: you
-   step through it (▶) with the chapter's comments and the book's arrows,
-   and after each of your moves the opponent's replies by the database are
-   listed — *in your lines*, *in the book, not in your lines*, or *not in
-   the book* (a gap to fill). Then **Test it** asks your moves from the
+   more than one reply (at most 6 of yours), taken whole by the round. It
+   opens in **Review** (the status says "Learning new moves", with how many
+   of the round's are learnt): you step through it (▶) with the chapter's
+   comments and the book's arrows; on the opponent's turn the **Moves** tab
+   marks their replies by the database *left out* (in the book, not in your
+   lines) or *not in book* (a gap to fill). Then **Test** asks your moves from the
    stretch's start; a move missed comes back until you answer it right.
    (A chapter's own **Drill** teaches its new moves the same way.) In any
    line, **Learn this stretch again** walks you through the stretch you are
