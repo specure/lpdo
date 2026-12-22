@@ -874,7 +874,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
             {r.others > 0 && <div className="text-on-surface-variant">others {Math.round(r.others * 100)}%</div>}
           </div>
         ) : (
-          <div className="text-label-sm text-on-surface-variant">No database figures here — analyse the chapter on the computer.</div>
+          <div className="text-label-sm text-on-surface-variant">{chapter.start.stats ? "Beyond the database's figures here." : "No database figures yet — analyse the chapter on the computer."}</div>
         ))}
       </div>
     );
@@ -1186,7 +1186,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
               )}
               {/* The database's moves from the position on the board, as the
                   book's above. */}
-              <MoveStats move={bookNext} ply={path.length} stats={statsHere()} own={sideToMove(path) === color} />
+              <MoveStats move={bookNext} ply={path.length} stats={statsHere()} own={sideToMove(path) === color} analysed={!!chapter.start.stats} />
               {chapter.mine && mineHere && mineHere.games > 0 && (
                 <div className="text-label-md">
                   <span className="text-on-surface-variant">Your games through here: </span>

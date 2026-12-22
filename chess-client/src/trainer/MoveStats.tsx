@@ -31,12 +31,14 @@ interface Props {
   stats: Stats | undefined;
   /** It is one's own move (the book's), not the opponent's. */
   own: boolean;
+  /** The chapter has database figures at all (analysed on the computer). */
+  analysed: boolean;
 }
 
-export default function MoveStats({ move, ply, stats, own }: Props) {
+export default function MoveStats({ move, ply, stats, own, analysed }: Props) {
   const label = move ? `${Math.floor(ply / 2) + 1}${ply % 2 ? "…" : "."}${move.san}` : "The moves played here";
   if (!stats || stats.games === 0 || stats.moves.length === 0) {
-    return <div className="text-label-md text-on-surface-variant">{label} — beyond the database's figures</div>;
+    return <div className="text-label-md text-on-surface-variant">{label} — {analysed ? "beyond the database's figures" : "no database figures yet: analyse the chapter on the computer"}</div>;
   }
   const ranked = [...stats.moves].sort((a, b) => b[1] - a[1]);
   const at = move ? ranked.findIndex(([s]) => bareSan(s) === bareSan(move.san)) : -1;
