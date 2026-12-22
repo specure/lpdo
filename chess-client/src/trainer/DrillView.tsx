@@ -32,7 +32,7 @@ import { DRAW_COLORS } from "../lib/parseAnnotations";
 import MoveStats from "./MoveStats";
 import { outsideNote, rankStretches } from "./bookReview";
 import type { LogSession } from "./studyLog";
-import { repliesAt, stretchFrom, stretchOf } from "./stretch";
+import { stretchFrom, stretchOf } from "./stretch";
 
 /** One of one's moves at a position where one's books disagree: the move,
  *  and the books and chapters that play it. */
@@ -784,9 +784,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
   // asked, and the status says whose.
   const split = phase === "own" ? disagreed(target ?? nextMoves(drill, path)[0]) : undefined;
   const status = phase === "loading" ? (loadError ? `Your cards could not be read: ${loadError}` : "Reading your cards…")
-    : learning && reviewing ? (path.length < (replaying?.length ?? 0)
-      ? `${learning.again ? "Again" : "New"}: step through it (▶), then Test it`
-      : "Now Test it")
+    : learning && reviewing ? `${learning.again ? "Learning again" : `Learning new moves${study?.round && Number.isFinite(study.round.news) ? ` (${study.round.fresh + taught.current} of ${study.round.news} learnt)` : ""}`} — ${path.length < (replaying?.length ?? 0) ? "step through (▶), then Test" : "now Test"}`
     : phase === "review" ? "" // the toggle and the steps say it
     : phase === "own" ? (split ? `Your move — as in ${chapter.book.name}` : "Your move")
     : phase === "show" ? "New move — play it"
@@ -840,45 +838,6 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
     }
   };
 
-  /** A stretch walked through: the chapter's comments on the move just
-   *  played, and — after one of one's own — the opponent's replies there by
-   *  the database, each marked: on the drill's lines, in the book but left
-   *  out, or not in the book (a gap to fill). */
-  const learnPanel = () => {
-    const ownJust = !!lastPlayed && path.length > (learning?.start ?? 0) && sideToMove(path) !== color;
-    const r = ownJust && lastPlayed ? repliesAt(drill, lastPlayed, lastPlayed.stats) : null;
-    const end = path.length >= (replaying?.length ?? 0);
-    const them = color === "white" ? "Black" : "White";
-    return (
-      <div className="space-y-1.5 max-h-48 overflow-y-auto">
-        {(pre || comment) && (
-          <div className="text-body-sm">
-            {pre && <div className="italic text-on-surface-variant">{pre}</div>}
-            {comment && <div>{comment}</div>}
-          </div>
-        )}
-        {ownJust && (r ? (
-          <div className="text-label-md">
-            <div className="text-on-surface-variant">
-              {end ? `${them} plays here` : `${them} here`} ({r.games.toLocaleString()} {r.games === 1 ? "game" : "games"}){end && r.replies.filter((x) => x.mark === "lines").length > 1 ? " — each comes later" : ""}:
-            </div>
-            {r.replies.map((x) => (
-              <div key={x.san} className="flex gap-2">
-                <span className="font-semibold w-12 shrink-0">{x.san}</span>
-                <span className="tabular-nums w-10 shrink-0 text-right">{Math.round(x.share * 100)}%</span>
-                <span className={x.mark === "none" ? "text-tertiary" : "text-on-surface-variant"}>
-                  {x.mark === "lines" ? "in your lines" : x.mark === "book" ? "in the book, not in your lines" : "not in the book"}
-                </span>
-              </div>
-            ))}
-            {r.others > 0 && <div className="text-on-surface-variant">others {Math.round(r.others * 100)}%</div>}
-          </div>
-        ) : (
-          <div className="text-label-sm text-on-surface-variant">{chapter.start.stats ? "Beyond the database's figures here." : "No database figures yet — analyse the chapter on the computer."}</div>
-        ))}
-      </div>
-    );
-  };
 
   const learnMore = () => {
     if (!cards) return;
@@ -957,22 +916,15 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
             <div className="flex items-center gap-1">
               <button onClick={prevLine} disabled={!canPrev} className={tool} title="The line before this one">‹ Previous</button>
               <div className="flex-1 flex justify-center">
-                {learning && reviewing ? (
-                  <button onClick={testIt} className={`${pill} ${path.length >= (replaying?.length ?? 0) ? "bg-primary text-on-primary" : "bg-secondary-container text-on-secondary-container"}`}
-                    title="Your moves of this stretch asked, from its start; the opponent's played">
-                    Test it
-                  </button>
-                ) : (
                 <div className="inline-flex rounded-full border border-outline/40 overflow-hidden" role="group" aria-label="Test or review">
                   {(["test", "review"] as const).map((m) => (
-                    <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m}
+                    <button key={m} onClick={() => learning && reviewing ? (m === "test" && testIt()) : setMode(m)} aria-pressed={mode === m}
                       title={m === "test" ? "Your moves asked where due, the opponent's played; a miss counts. At the end: the line again" : "Step through the line with its comments, the moves' figures and Stockfish at the end; nothing asked"}
                       className={`h-7 px-3 text-label-md ${mode === m ? "bg-secondary-container text-on-secondary-container" : "text-on-surface-variant hover:bg-on-surface/8"}`}>
                       {m === "test" ? "Test" : "Review"}
                     </button>
                   ))}
                 </div>
-                )}
               </div>
               <button onClick={nextLine} disabled={!canNext} className={tool} title="The line after this one; after the last, a new line">Next ›</button>
               {/* Filled: on — the next line by itself; outlined: off — a stop
@@ -998,9 +950,6 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
               </div>
             )}
             {status && <div className={`text-title-sm ${phase === "missed" ? "text-error" : phase === "show" ? "text-primary" : ""}`}>{status}</div>}
-            {/* A stretch walked through: its comments here, and the
-                opponent's replies after each of one's moves. */}
-            {learning && reviewing && learnPanel()}
             {/* A line known, gone hazy: its stretch learnt again. */}
             {!learning && (phase === "review" || atEnd) && (
               <div>
@@ -1186,7 +1135,11 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
               )}
               {/* The database's moves from the position on the board, as the
                   book's above. */}
-              <MoveStats move={bookNext} ply={path.length} stats={statsHere()} own={sideToMove(path) === color} analysed={!!chapter.start.stats} />
+              <MoveStats move={bookNext} ply={path.length} stats={statsHere()} own={sideToMove(path) === color} analysed={!!chapter.start.stats}
+                markOf={sideToMove(path) !== color ? (san) => {
+                  const n = bookHere.find((x) => bareSan(x.san) === bareSan(san));
+                  return !n ? "none" : drill.inSession.has(n) ? "lines" : "book";
+                } : undefined} />
               {chapter.mine && mineHere && mineHere.games > 0 && (
                 <div className="text-label-md">
                   <span className="text-on-surface-variant">Your games through here: </span>

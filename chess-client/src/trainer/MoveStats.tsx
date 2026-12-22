@@ -33,9 +33,12 @@ interface Props {
   own: boolean;
   /** The chapter has database figures at all (analysed on the computer). */
   analysed: boolean;
+  /** The opponent's moves here, each against the book: on the lines
+   *  drilled, in the book but left out of them, or not in it — a gap. */
+  markOf?: (san: string) => "lines" | "book" | "none";
 }
 
-export default function MoveStats({ move, ply, stats, own, analysed }: Props) {
+export default function MoveStats({ move, ply, stats, own, analysed, markOf }: Props) {
   const label = move ? `${Math.floor(ply / 2) + 1}${ply % 2 ? "…" : "."}${move.san}` : "The moves played here";
   if (!stats || stats.games === 0 || stats.moves.length === 0) {
     return <div className="text-label-md text-on-surface-variant">{label} — {analysed ? "beyond the database's figures" : "no database figures yet: analyse the chapter on the computer"}</div>;
@@ -44,8 +47,10 @@ export default function MoveStats({ move, ply, stats, own, analysed }: Props) {
   const at = move ? ranked.findIndex(([s]) => bareSan(s) === bareSan(move.san)) : -1;
   const mine = at >= 0 ? ranked[at] : null;
   // The three most played, and the line's move when it is not among them.
-  const shown = ranked.slice(0, 3);
-  if (mine && at >= 3) shown.push(mine);
+  // The opponent's against the book: every one played in 3% of games or
+  // more, the gaps among them.
+  const shown = markOf ? ranked.filter(([, share], i) => i < 3 || (share >= 0.03 && i < 8)) : ranked.slice(0, 3);
+  if (mine && !shown.includes(mine)) shown.push(mine);
   const top = ranked[0][1] || 1;
   // A performance against the rating among the moves shown: the column, and
   // its key.
@@ -86,6 +91,15 @@ export default function MoveStats({ move, ply, stats, own, analysed }: Props) {
                   {perf != null && elo != null ? `${perf - elo > 0 ? "+" : perf - elo < 0 ? "−" : "±"}${Math.abs(perf - elo)}` : ""}
                 </span>
               )}
+              {markOf && (() => {
+                const m = markOf(san);
+                return (
+                  <span className={`w-16 shrink-0 text-right ${m === "none" ? "text-tertiary" : "text-on-surface-variant"}`}
+                    title={m === "lines" ? "In your lines" : m === "book" ? "In the book, left out of your lines" : "Not in the book — a gap"}>
+                    {m === "lines" ? "" : m === "book" ? "left out" : "not in book"}
+                  </span>
+                );
+              })()}
             </div>
           );
         })}
