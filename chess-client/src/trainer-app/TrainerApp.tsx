@@ -157,24 +157,42 @@ export default function TrainerApp() {
     }
   }
 
-  // A chapter being taken in or left out (its id), on the server, then synced.
-  const [switching, setSwitching] = useState<number | null>(null);
   // The open book's chapters being managed — ticked in or out — rather than
-  // drilled; left when the book is.
+  // drilled; left when the book is (the ticks not yet applied dropped).
   const [managing, setManaging] = useState(false);
-  useEffect(() => setManaging(false), [openBook]);
-  async function setActive(id: number, name: string, active: boolean) {
-    if (!link || switching != null || syncing) return;
-    if (!active && !window.confirm(`Untick “${name}”?\n\nIt is removed from this phone and switched off in your repertoire, on the computer too. It stays listed here, greyed: tick it again to bring it back — with your progress on its moves.`)) return;
-    setSwitching(id);
-    try {
-      await setChapterActive(link, id, active);
-      await runSync();
-    } catch (e) {
-      setNote({ text: `Not changed: ${e instanceof Error ? e.message : String(e)}`, error: true });
-    } finally {
-      setSwitching(null);
+  // The ticks changed while managing (chapter id → ticked), sent to the
+  // server only on Done, then one sync.
+  const [ticks, setTicks] = useState<Map<number, boolean>>(new Map());
+  const [applying, setApplying] = useState(false);
+  useEffect(() => { setManaging(false); setTicks(new Map()); }, [openBook]);
+  /** A tick changed: only here, until Done. Back as it was: no change. */
+  function tick(id: number, was: boolean, on: boolean) {
+    setTicks((t) => {
+      const next = new Map(t);
+      if (on === was) next.delete(id); else next.set(id, on);
+      return next;
+    });
+  }
+  /** Done: the ticks changed sent to the server, then one sync. */
+  async function applyTicks() {
+    if (!link || applying || syncing) return;
+    if (!ticks.size) { setManaging(false); return; }
+    setApplying(true);
+    let failed = 0;
+    let why = "";
+    for (const [id, on] of ticks) {
+      try {
+        await setChapterActive(link, id, on);
+      } catch (e) {
+        failed++;
+        why = e instanceof Error ? e.message : String(e);
+      }
     }
+    setTicks(new Map());
+    setManaging(false);
+    setApplying(false);
+    await runSync();
+    if (failed) setNote({ text: `${failed} of ${ticks.size} chapters not changed: ${why}`, error: true });
   }
 
   async function remove(c: LpdoChapter) {
@@ -304,7 +322,7 @@ export default function TrainerApp() {
     const managed = managing && !!link && fromServer(c);
     return (
       <li key={c.chapter.id} className="flex items-center gap-2">
-        <button onClick={() => (managed ? void setActive(c.chapter.id, c.name, false) : managing ? undefined : setDrilling(c))} className="flex-1 min-w-0 text-left px-2 py-2.5 active:bg-on-surface/8 rounded-md">
+        <button onClick={() => (managed ? tick(c.chapter.id, true, !(ticks.get(c.chapter.id) ?? true)) : managing ? undefined : setDrilling(c))} className="flex-1 min-w-0 text-left px-2 py-2.5 active:bg-on-surface/8 rounded-md">
           <div className="text-body-lg truncate">{c.name}</div>
           {withBook && <div className="text-label-sm text-on-surface-variant truncate">{c.book.name} · as {asColor(c.book.color)}</div>}
           <div className="text-label-md mt-0.5 truncate">
@@ -333,21 +351,22 @@ export default function TrainerApp() {
     );
   };
   /** In the active repertoire (and so on this phone), or left out: ticked
-   *  or not, the tick changing it on the server. */
-  const activeBox = (id: number, name: string, on: boolean) => (
-    <label className="shrink-0 w-10 h-10 flex items-center justify-center" title={on ? "Untick to remove it from this phone" : "Tick to sync it to this phone"}>
-      {switching === id
-        ? <span className="text-on-surface-variant">…</span>
-        : <input type="checkbox" checked={on} disabled={switching != null || !!syncing}
-            onChange={(e) => void setActive(id, name, e.target.checked)}
-            aria-label={on ? `Untick ${name}: remove it from this phone` : `Tick ${name}: sync it to this phone`} className="w-5 h-5 accent-primary" />}
-    </label>
-  );
+   *  or not — changed on the server on Done. `was`: as it is there now. */
+  const activeBox = (id: number, name: string, was: boolean) => {
+    const on = ticks.get(id) ?? was;
+    return (
+      <label className="shrink-0 w-10 h-10 flex items-center justify-center" title={on ? "Untick to remove it from this phone" : "Tick to sync it to this phone"}>
+        <input type="checkbox" checked={on} disabled={applying || !!syncing}
+          onChange={(e) => tick(id, was, e.target.checked)}
+          aria-label={on ? `Untick ${name}: remove it from this phone` : `Tick ${name}: sync it to this phone`} className="w-5 h-5 accent-primary" />
+      </label>
+    );
+  };
   /** A chapter of the book left out of the active repertoire: not on this
    *  phone, listed to be taken in. */
   const offRow = (o: SyncState["off"][number]) => (
     <li key={`off-${o.id}`} className="flex items-center gap-2">
-      <button onClick={() => void setActive(o.id, o.name, true)} className="flex-1 min-w-0 text-left px-2 py-2.5 text-on-surface-variant active:bg-on-surface/8 rounded-md">
+      <button onClick={() => tick(o.id, false, !(ticks.get(o.id) ?? false))} className="flex-1 min-w-0 text-left px-2 py-2.5 text-on-surface-variant active:bg-on-surface/8 rounded-md">
         <div className="text-body-lg truncate">{o.name}</div>
         {offTotals.has(o.id) && <div className="text-label-md mt-0.5 truncate">{offTotals.get(o.id)} moves</div>}
       </button>
@@ -423,7 +442,11 @@ export default function TrainerApp() {
           {open.color && (
             <div className="px-2 py-1 flex items-center gap-2 border-b border-outline/40">
               {managing ? (
-                <span className="flex-1 min-w-0 truncate text-label-md text-on-surface-variant">Tick the chapters to have on this phone</span>
+                <span className="flex-1 min-w-0 truncate text-label-md text-on-surface-variant">
+                  {applying ? "Changing the chapters on the server…"
+                    : ticks.size ? `${ticks.size} ${ticks.size === 1 ? "change" : "changes"} — sent on Done`
+                    : "Tick the chapters to have on this phone"}
+                </span>
               ) : (
                 <span className="flex-1 min-w-0">
                   <button onClick={() => changePrefs({ favouritesOnly: !favouritesOnly })} aria-pressed={favouritesOnly}
@@ -433,7 +456,12 @@ export default function TrainerApp() {
                 </span>
               )}
               {link && (managing
-                ? <button onClick={() => setManaging(false)} className={`shrink-0 ${chip} bg-primary text-on-primary`}>Done</button>
+                ? (<>
+                    {ticks.size > 0 && !applying && (
+                      <button onClick={() => { setTicks(new Map()); setManaging(false); }} className={`shrink-0 ${chip} text-primary active:bg-primary/8`}>Cancel</button>
+                    )}
+                    <button onClick={() => void applyTicks()} disabled={applying || !!syncing} className={`shrink-0 ${chip} bg-primary text-on-primary disabled:opacity-50`}>Done</button>
+                  </>)
                 : <button onClick={() => setManaging(true)} className={`shrink-0 ${chip} text-primary active:bg-primary/8`}>Manage chapters</button>)}
             </div>
           )}

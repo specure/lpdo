@@ -30,8 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the chapters left out of the active repertoire are listed too, greyed, in
   the book's order, with their moves: tick one to take it in, and the sync brings it. Untick a chapter
   (an introduction, say) to leave it out: it leaves the phone, and the
-  computer's active repertoire too; what you learnt is kept. The book's row
-  says how many are left out.
+  computer's active repertoire too; what you learnt is kept. The ticks go to
+  the server together on **Done** — one sync, no question at each untick —
+  and **Cancel** drops them. The book's row says how many are left out.
 - **New moves learnt a stretch at a time** — a new move is no longer shown
   alone: its stretch of the line (your moves on to the next position where
   the opponent has more than one reply, at most 6 of yours) opens in
