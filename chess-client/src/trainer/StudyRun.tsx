@@ -157,7 +157,6 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
 
   const step = steps[at];
   if (view === "step" && pkg && step) {
-    const reviews = steps.filter((s) => !s.learn).length;
     return (
       <DrillView key={`${round}-${at}`} chapter={pkg} store={store} onClose={onClose} conflicts={conflicts} log={log}
         onPromote={onPromote && ((path) => onPromote(pkg, path))}
@@ -165,7 +164,7 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
           learn: step.learn,
           keys: step.keys,
           newKeys: step.newKeys,
-          label: `Study · round ${round} · ${step.learn ? "new moves" : `review ${at + 1} of ${reviews}`}`,
+          label: `Study · round ${round}${step.learn ? " · new moves" : ""}`,
           onNext: (d) => {
             const t = { reviewed: tally.reviewed + d.reviewed, fresh: tally.fresh + d.fresh };
             setTally(t);
