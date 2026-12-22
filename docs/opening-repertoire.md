@@ -318,8 +318,8 @@ the phone the comments come with a chapter saved as a file, or sent with
 **Include the chapter's comments** ticked in **Send to phone…**; the trainer's
 list says which: "with comments" or "no comments".)
 
-At the end of a line, and of a review, the drill shows Stockfish's evaluation of the
-line's last position — "End of the line: +0.35 · Stockfish 19, depth 24". It is
+The drill's **Engine** tab shows Stockfish's evaluation of the position on the board —
+"Position evaluation: +0.35 · Stockfish 19, depth 24", wherever it is in the line. The ends of the lines are
 worked out on the computer: **Analyse chapter** (or **Analyse all chapters**)
 evaluates the end of every line with the server's Stockfish, in the
 background, to the depth set under Maintenance → Repertoire (**Stockfish at
@@ -330,6 +330,17 @@ analyses, the job waits. A position Stockfish cannot take to the depth in
 A line that ends in checkmate or stalemate has nothing to evaluate; the drill
 says so at its end. Send or save the chapter for the phone after the
 analysis, for the phone to have the evaluations.
+
+Any other position without an evaluation — the end of a stretch you are
+learning, say — can be evaluated from the phone: **Evaluate on the server** in
+the drill's **Engine** tab asks the server's Stockfish, the same way and to the
+same depth as the ends of the lines (it waits while the Engine panel on the
+computer analyses; up to a minute or two). The evaluation is kept on the
+server, where every chapter reaching the position finds it, and in the chapter
+on the phone, offline from then on. Evaluations the Engine panel keeps come to
+the phone too: a chapter's figures carry Stockfish's evaluation of any of its
+positions, not only the ends of its lines. It needs the server reached (the
+trainer synced with it).
 
 You need not start it: the server analyses the chapters of the active books
 by itself — a chapter new or with its moves changed, once nobody has changed it

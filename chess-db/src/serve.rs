@@ -1413,13 +1413,70 @@ async fn repertoire_chapter_stats_handler(State(state): State<AppState>, AxumPat
         let err = |e: anyhow::Error| (StatusCode::NOT_FOUND, format!("{e:#}"));
         // The ends of the lines with Stockfish's evaluation, as kept now.
         let with_evals = |mut a: crate::repertoire::Analysis| {
-            let _ = crate::repertoire::attach_line_end_evals(conn, id, &mut a.positions);
+            let _ = crate::repertoire::attach_engine_evals(conn, id, &mut a.positions);
             a
         };
         if let Some(a) = crate::repertoire::stored_analysis(conn, id).map_err(err)? { return Ok(Json(with_evals(a))); }
         let positions = if q.stored.unwrap_or(false) { Vec::new() } else { crate::repertoire::chapter_stats(conn, id).map_err(err)? };
         Ok(Json(with_evals(crate::repertoire::Analysis { analysed_at: None, chapter_updated: None, positions })))
     }).await
+}
+
+#[derive(Deserialize)]
+struct EvaluateBody { fen: String }
+
+/// One position evaluated at a time, whoever asks: a Stockfish process each
+/// would crowd the computer.
+static EVALUATING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// A position evaluated by Stockfish as the ends of the lines are — to the
+/// depth of the repertoire's settings, at most two minutes, making way for
+/// the Engine panel — and kept with the engine's results, where a chapter's
+/// figures find it. The phone trainer asks for a position without an
+/// evaluation. One kept as deep already is answered at once.
+async fn repertoire_evaluate_handler(State(state): State<AppState>, Json(b): Json<EvaluateBody>) -> ApiResult<crate::repertoire::LineEndEval> {
+    let fen = crate::engine::clean_fen(&b.fen).ok_or((StatusCode::BAD_REQUEST, "not a legal position".to_string()))?;
+    if crate::engine::legal_moves(&fen) == 0 {
+        return Err((StatusCode::UNPROCESSABLE_ENTITY, "checkmate or stalemate: nothing to evaluate".to_string()));
+    }
+    let depth = match crate::repertoire::settings().line_end_depth { 0 => crate::repertoire::LINE_END_DEPTH, d => d };
+    let kept = |state: &AppState, fen: &str| {
+        let fen = fen.to_string();
+        let reads = state.reads.clone();
+        async move { reads.run(move |conn| crate::repertoire::kept_eval(conn, &fen).ok().flatten()).await }
+    };
+    if let Some(e) = kept(&state, &fen).await.filter(|e| e.depth >= depth) { return Ok(Json(e)); }
+    let _one = EVALUATING.lock().await;
+    // Asked meanwhile by another: kept by now.
+    if let Some(e) = kept(&state, &fen).await.filter(|e| e.depth >= depth) { return Ok(Json(e)); }
+    let panel = state.engine.clone();
+    let mut bg = panel.background().await.map_err(|e| (StatusCode::SERVICE_UNAVAILABLE, e))?;
+    let since = std::time::Instant::now();
+    let snap = loop {
+        // The Engine panel searching: wait until it is idle, a while.
+        if panel.busy() {
+            if since.elapsed() > std::time::Duration::from_secs(300) {
+                return Err((StatusCode::SERVICE_UNAVAILABLE, "Stockfish is busy in the Engine panel on the computer — try again later".to_string()));
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            continue;
+        }
+        let (ident, key) = (bg.ident.clone(), crate::engine::position_key(&fen));
+        let lines = state.reads.run(move |conn| crate::engine::kept_lines(conn, &ident, &key)).await;
+        let p = panel.clone();
+        match bg.search(&fen, depth, lines, crate::jobs::LINE_END_MAX, move || p.busy()).await {
+            Ok(None) => continue,
+            Ok(Some(snap)) => break snap,
+            Err(e) => return Err((StatusCode::INTERNAL_SERVER_ERROR, format!("Stockfish: {e}"))),
+        }
+    };
+    let best = snap.lines.iter().min_by_key(|l| l.multipv).cloned()
+        .ok_or((StatusCode::UNPROCESSABLE_ENTITY, "nothing to evaluate".to_string()))?;
+    let (kind, ident, key) = (bg.kind, bg.ident.clone(), crate::engine::position_key(&fen));
+    let keep = snap.clone();
+    state.reads.run(move |conn| crate::engine::save_eval(conn, kind, &ident, &key, &keep))
+        .await.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")))?;
+    Ok(Json(crate::repertoire::LineEndEval { cp: best.eval_cp, mate: best.mate, depth: snap.depth, engine: bg.ident.clone() }))
 }
 
 #[derive(Deserialize)]
@@ -3233,6 +3290,7 @@ pub async fn run(
         .route("/repertoire/chapters/{id}/stats",      get(repertoire_chapter_stats_handler))
         .route("/repertoire/chapters/{id}/mine",       get(repertoire_chapter_mine_handler))
         .route("/repertoire/match",                    post(repertoire_match_handler))
+        .route("/repertoire/evaluate",                 post(repertoire_evaluate_handler))
         .route("/repertoire/books/{id}/mine",          get(repertoire_book_mine_handler))
         .route("/repertoire/chapters/{id}/games",      get(repertoire_chapter_games_handler))
         .route("/repertoire/books/{id}/games",         get(repertoire_book_games_handler))

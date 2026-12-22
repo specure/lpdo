@@ -624,7 +624,7 @@ fn blocks_maintenance(job_type: &str) -> bool {
 
 /// The longest Stockfish spends on one line end of a repertoire chapter
 /// (see [`crate::engine::Background::search`]); depth 24 takes seconds.
-const LINE_END_MAX: std::time::Duration = std::time::Duration::from_secs(120);
+pub(crate) const LINE_END_MAX: std::time::Duration = std::time::Duration::from_secs(120);
 
 /// Read-only jobs only read the database (e.g. backup reads games and writes a
 /// PGN file). They run on the read pool so they don't queue behind a long write
@@ -2439,7 +2439,7 @@ mod repertoire_analyse_tests {
         assert_eq!(kept, 2, "both line ends evaluated");
         assert!(crate::repertoire::get_chapter_summary(&conn, id).unwrap().analysed_at.is_some(), "marked analysed, Stockfish done");
         let mut a = crate::repertoire::stored_analysis(&conn, id).unwrap().unwrap();
-        crate::repertoire::attach_line_end_evals(&conn, id, &mut a.positions).unwrap();
+        crate::repertoire::attach_engine_evals(&conn, id, &mut a.positions).unwrap();
         assert_eq!(a.positions.iter().filter(|p| p.engine.is_some()).count(), 2);
         // Again: nothing left to do at that depth.
         let ident: String = conn.query_row("SELECT any_value(engine) FROM engine_evals", [], |r| r.get(0)).unwrap();

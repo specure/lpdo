@@ -69,6 +69,9 @@ interface Props {
   onPromote?: (path: PNode[]) => Promise<void>;
   /** Where the session's answers are logged (studyLog). */
   log?: LogSession;
+  /** The position after `node` (`fen`) evaluated by the server's Stockfish:
+   *  put on the node, the chapter kept. Absent: no server. */
+  onEvaluate?: (node: PNode, fen: string) => Promise<void>;
 }
 
 /** own: a move to answer; show: a new move shown, to be played; missed: a
@@ -190,7 +193,7 @@ const fmtEval = (e: Eval) => ("mate" in e
   ? `${e.mate > 0 ? "" : "−"}#${Math.abs(e.mate)}`
   : `${e.cp > 0 ? "+" : e.cp < 0 ? "−" : ""}${(Math.abs(e.cp) / 100).toFixed(2)}`);
 
-export default function DrillView({ chapter, store, onClose, study, conflicts, onPromote, log }: Props) {
+export default function DrillView({ chapter, store, onClose, study, conflicts, onPromote, log, onEvaluate }: Props) {
   const [coverage, setCoverage] = useState(() => drillCoverage());
   const [cut, setCut] = useState(() => drillCut());
   // A study step: the moves it may ask as due (the round's, and the new
@@ -763,8 +766,14 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
     setCursor(next.length - 1);
     reviewLine(moves, at);
   };
-  /** Another of the chapter's moves here reviewed instead. */
-  const reviewBranch = (n: PNode) => openLineThrough([...path, n], path.length);
+  /** One of the chapter's moves here played: the line's own, a step on in
+   *  its review; another, its line reviewed from there instead (a stretch
+   *  being learnt left — its new moves come again). */
+  const reviewBranch = (n: PNode) => {
+    if (reviewing && replaying?.[path.length] === n) { step(path.length + 1); return; }
+    endLearning();
+    openLineThrough([...path, n], path.length + 1);
+  };
   const budgetUsed = perDay > 0 && today.met >= budget;
   const boardActive = phase === "own" || phase === "show" || phase === "missed";
   const mode: Mode = reviewing ? "review" : "test";
@@ -814,7 +823,28 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
   const bookNext = reviewing ? replaying?.[path.length] ?? null : (phase === "show" || phase === "missed") ? target : null;
   const mineHere = lastPlayed ? lastPlayed.mine : chapter.start.mine;
   const evalHere = statsHere()?.eval;
-  const endEval = lineMoves ? lineMoves[lineMoves.length - 1]?.engine : undefined;
+
+  // The position asked of the server's Stockfish: under way, what went wrong.
+  const [evaluating, setEvaluating] = useState(false);
+  const [, setEvaluated] = useState(0);
+  const [evalError, setEvalError] = useState<string | null>(null);
+  useEffect(() => setEvalError(null), [path]);
+  const evaluate = async () => {
+    const node = lastPlayed;
+    if (!onEvaluate || !node || evaluating) return;
+    setEvaluating(true);
+    setEvalError(null);
+    try {
+      // Put on the node: the board shown again, the drill and its place
+      // untouched (a new revision would rebuild the drill, and start over).
+      await onEvaluate(node, fen);
+      setEvaluated((n) => n + 1);
+    } catch (e) {
+      setEvalError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setEvaluating(false);
+    }
+  };
 
   // One's move made the main one: which is being saved, and what went wrong.
   const [promoting, setPromoting] = useState<PNode | null>(null);
@@ -1003,7 +1033,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
               here now one might not expect. */}
           <div className="shrink-0 mt-1 px-2 flex border-b border-outline/40 overflow-x-auto" role="tablist">
             {TABS.map((t) => {
-              const dot = (t.id === "comments" && !!comment) || (t.id === "engine" && atEnd && !!endEval) || (t.id === "reference" && bookChoice.length > 0);
+              const dot = (t.id === "comments" && !!comment) || (t.id === "engine" && !!lastPlayed?.engine) || (t.id === "reference" && bookChoice.length > 0);
               return (
                 <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => pickTab(t.id)}
                   className={`h-9 px-1.5 text-label-md whitespace-nowrap border-b-2 -mb-px ${tab === t.id ? "border-primary text-primary" : "border-transparent text-on-surface-variant hover:text-on-surface"}`}>
@@ -1075,31 +1105,43 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
                 </div>
               )}
             </>)}
-            {tab === "engine" && (<>
-              {/* The position's stored evaluation, where it has one — at the
-                  line's end the end's, below, is this position's. */}
-              {evalHere && !(lineMoves && path.length >= lineMoves.length && endEval) && (
-                <div className="text-body-sm">
-                  This position: <span className="font-semibold tabular-nums">{fmtEval(evalHere)}</span><span className="text-on-surface-variant"> · a stored evaluation</span>
-                </div>
-              )}
-              {lineMoves ? (() => {
-                // Checkmate or stalemate: nothing for Stockfish there.
-                const over = endEval ? null : lineOver(drill, lineMoves);
-                return endEval ? (
+            {tab === "engine" && (() => {
+              // The position on the board, wherever it is in the line:
+              // Stockfish's, kept (the analysis, the Engine panel, one asked
+              // for); else the database's stored one; checkmate or
+              // stalemate; or the server asked.
+              const sf = lastPlayed?.engine;
+              const over = sf || !path.length ? null : lineOver(drill, path);
+              return (<>
+                {sf ? (
                   <div className="text-body-sm">
-                    End of the line: <span className="font-semibold tabular-nums">{fmtEval(endEval.eval)}</span>
-                    <span className="text-on-surface-variant"> · {endEval.name}, depth {endEval.depth}</span>
+                    Position evaluation: <span className="font-semibold tabular-nums">{fmtEval(sf.eval)}</span>
+                    <span className="text-on-surface-variant"> · {sf.name}, depth {sf.depth}</span>
                   </div>
                 ) : over ? (
-                  <div className="text-body-sm">End of the line: <span className="font-semibold">{over}</span>.</div>
-                ) : (
-                  <div className="text-label-sm text-on-surface-variant">No engine evaluation of {path.length >= lineMoves.length ? "this position" : "the line's end"}.</div>
-                );
-              })() : (
-                <div className="text-label-sm text-on-surface-variant">The end of the line, once the line is done: the opponent may still turn either way.</div>
-              )}
-            </>)}
+                  <div className="text-body-sm">Position evaluation: <span className="font-semibold">{over}</span>.</div>
+                ) : (<>
+                  {evalHere ? (
+                    <div className="text-body-sm">
+                      Position evaluation: <span className="font-semibold tabular-nums">{fmtEval(evalHere)}</span><span className="text-on-surface-variant"> · a stored evaluation</span>
+                    </div>
+                  ) : (
+                    <div className="text-label-sm text-on-surface-variant">No engine evaluation of this position.</div>
+                  )}
+                  {onEvaluate && lastPlayed && (
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button onClick={() => void evaluate()} disabled={evaluating}
+                        title="Stockfish on the server, to the depth the ends of the lines are analysed at; kept there and on this phone"
+                        className="h-8 px-3 rounded-full text-label-md border border-outline/60 text-primary hover:bg-primary/8 disabled:opacity-50">
+                        {evaluating ? "Evaluating on the server…" : "Evaluate on the server"}
+                      </button>
+                      {evaluating && <span className="text-label-sm text-on-surface-variant">up to a minute or two</span>}
+                    </div>
+                  )}
+                  {evalError && <div className="text-label-sm text-error">{evalError}</div>}
+                </>)}
+              </>);
+            })()}
             {tab === "reference" && (<>
               {bookChoice.length > 0 && (
                 <div className="text-label-md space-y-0.5">
@@ -1109,7 +1151,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
                     const line = n === bookNext;
                     return (
                       <div key={n.uci} className={`flex items-center gap-2 ${line ? "text-on-surface font-medium" : "text-on-surface-variant"}`}>
-                        <button onClick={() => reviewBranch(n)} disabled={!cards} title="Review this line"
+                        <button onClick={() => reviewBranch(n)} disabled={!cards} title="Play this move: its line reviewed"
                           className="w-16 shrink-0 font-mono truncate text-left rounded-sm underline-offset-2 hover:underline hover:bg-on-surface/8">
                           {Math.floor(path.length / 2) + 1}{path.length % 2 ? "…" : "."}{n.san}
                         </button>
@@ -1129,7 +1171,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
                   })}
                   {promoteError && <div className="text-error">{promoteError}</div>}
                   <div className="text-label-sm text-on-surface-variant">
-                    A move tapped: its line reviewed{onPromote && ownHere ? " · Make main: your move here from now on" : ""}.
+                    A move tapped: played, its line reviewed{onPromote && ownHere ? " · Make main: your move here from now on" : ""}.
                   </div>
                 </div>
               )}
