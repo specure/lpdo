@@ -177,6 +177,8 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
             fresh: tally.fresh,
             reviews: base.reviewed + steps.reduce((n, s) => n + (s.keys?.size ?? 0), 0),
             news: newQuota,
+            // A review step: which of the round's chapters with moves due.
+            chapter: step.learn ? undefined : { n: at + 1, of: steps.filter((x) => !x.learn).length },
           },
           book: bookCounts,
           outside,

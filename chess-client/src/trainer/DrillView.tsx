@@ -56,7 +56,7 @@ interface Props {
     onNext?: (done: { reviewed: number; fresh: number }) => void; nextLabel?: string; outside?: number;
     /** The round: which, what its steps before this one did, the moves due
      *  it asks and the new ones it takes (Infinity: no limit). */
-    round?: { n: number; reviewed: number; fresh: number; reviews: number; news: number };
+    round?: { n: number; reviewed: number; fresh: number; reviews: number; news: number; chapter?: { n: number; of: number } };
     /** The book's moves due and new (on the drill's lines), as the cards stand. */
     book?: (cards: Record<string, Card>) => { due: number; fresh: number };
   };
@@ -1189,7 +1189,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
                   </div>
                 )}
                 {study?.book && cards && (() => { const b = study.book(cards); return <div>The book: {b.due} due · {b.fresh} new</div>; })()}
-                {counts && <div>{study ? "This chapter: " : ""}{counts.total} moves · {counts.fresh} new · {counts.due} due</div>}
+                {counts && <div>{study ? `This chapter${study.round?.chapter ? ` (${study.round.chapter.n} of ${study.round.chapter.of} to review)` : ""}: ` : ""}{counts.total} moves · {counts.fresh} new · {counts.due} due</div>}
                 {study?.outside != null && outsideNote(study.outside, coverage, cut) && (
                   <div className="text-tertiary">{outsideNote(study.outside, coverage, cut)}</div>
                 )}
