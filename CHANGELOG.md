@@ -85,7 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   miss went on by itself, one with a miss stopped). On (filled): the next
   line starts by itself — one with a miss stays in the session's lines,
   ‹ Previous; off: every line stops at its end, with Test it again, Review it
-  or Next. Kept per device.
+  or Next. Kept per device. A line tested again (after **Review**, say) goes
+  on by itself too when its test is done.
 - **Phone trainer: books first** — the trainer opens on the books, each with
   its **Review**; a book opens on its chapters. **★ Favourites** above the
   books lists the favourite chapters of every book (it replaces the

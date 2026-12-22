@@ -498,21 +498,27 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
     go(full.slice(0, start), cards, anyLine, today, full, true);
   };
 
-  // A stretch's test done: learnt. A new one: on to the next line — by
-  // itself with Auto on; learnt again: it stays (test it again, review it).
+  // A test of a line done, with Auto on: on to the next line by itself, as
+  // at the drill's line end. A stretch's test done: learnt — a new one goes
+  // on likewise; one learnt again stays (test it again, review it).
   useEffect(() => {
-    if (phase !== "replayEnd" || !learnTest.current || !cards) return;
-    const again = learning?.again;
-    // A new stretch's line joins the session's lines (‹ Previous); one
-    // learnt again is one of them already.
-    if (!again && replaying) {
-      const ls = [...lines, { moves: extend(replaying), missed: missedPlies }];
-      setLines(ls);
-      setCursor(ls.length - 1);
+    if (phase !== "replayEnd" || reviewing || !cards) return;
+    if (learnTest.current) {
+      const again = learning?.again;
+      // A new stretch's line joins the session's lines (‹ Previous); one
+      // learnt again is one of them already.
+      if (!again && replaying) {
+        const ls = [...lines, { moves: extend(replaying), missed: missedPlies }];
+        setLines(ls);
+        setCursor(ls.length - 1);
+      }
+      endLearning();
+      if (again || !autoNext) return;
+      const t = window.setTimeout(() => startLine(cards, anyLine), 1100);
+      return () => window.clearTimeout(t);
     }
-    endLearning();
-    if (again || !autoNext) return;
-    const t = window.setTimeout(() => startLine(cards, anyLine), 1100);
+    if (!autoNext) return;
+    const t = window.setTimeout(nextLine, 1100);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
