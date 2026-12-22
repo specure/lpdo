@@ -1094,7 +1094,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
                 ) : over ? (
                   <div className="text-body-sm">End of the line: <span className="font-semibold">{over}</span>.</div>
                 ) : (
-                  <div className="text-label-sm text-on-surface-variant">No engine evaluation of the line's end yet — analyse the chapter on the computer (Stockfish at the ends of the lines).</div>
+                  <div className="text-label-sm text-on-surface-variant">No engine evaluation of {path.length >= lineMoves.length ? "this position" : "the line's end"}.</div>
                 );
               })() : (
                 <div className="text-label-sm text-on-surface-variant">The end of the line, once the line is done: the opponent may still turn either way.</div>
