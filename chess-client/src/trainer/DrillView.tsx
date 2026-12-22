@@ -821,6 +821,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
 
   // The position asked of the server's Stockfish: under way, what went wrong.
   const [evaluating, setEvaluating] = useState(false);
+  const [, setEvaluated] = useState(0);
   const [evalError, setEvalError] = useState<string | null>(null);
   useEffect(() => setEvalError(null), [path]);
   const evaluate = async () => {
@@ -829,8 +830,10 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
     setEvaluating(true);
     setEvalError(null);
     try {
+      // Put on the node: the board shown again, the drill and its place
+      // untouched (a new revision would rebuild the drill, and start over).
       await onEvaluate(node, fen);
-      setRev((r) => r + 1);
+      setEvaluated((n) => n + 1);
     } catch (e) {
       setEvalError(e instanceof Error ? e.message : String(e));
     } finally {
