@@ -1195,7 +1195,6 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
                 )}
                 {perDay > 0 && <div>New today: {today.met} of {budget}</div>}
                 <div>This session: <span className="text-success">{tally.right} right</span> · <span className="text-error">{tally.wrong} missed</span>{tally.fresh > 0 && <> · {tally.fresh} new</>}</div>
-                <div>{lines.length} {lines.length === 1 ? "line" : "lines"} so far{cursor !== null && <> · at line {cursor + 1}</>}</div>
               </div>
             </>)}
           </div>
