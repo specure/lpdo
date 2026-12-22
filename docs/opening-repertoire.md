@@ -319,7 +319,7 @@ the phone the comments come with a chapter saved as a file, or sent with
 list says which: "with comments" or "no comments".)
 
 At the end of a line, and of a review, the drill shows Stockfish's evaluation of the
-line's last position — "End of the line: +0.35 · Stockfish 19, depth 24". It is
+line's last position — "Position evaluation: +0.35 · Stockfish 19, depth 24" (before the end, "End of the line: …"). It is
 worked out on the computer: **Analyse chapter** (or **Analyse all chapters**)
 evaluates the end of every line with the server's Stockfish, in the
 background, to the depth set under Maintenance → Repertoire (**Stockfish at

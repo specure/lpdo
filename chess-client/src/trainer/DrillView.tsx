@@ -1116,15 +1116,15 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
               return (<>
                 {sf ? (
                   <div className="text-body-sm">
-                    {atLineEnd ? "End of the line" : "This position"}: <span className="font-semibold tabular-nums">{fmtEval(sf.eval)}</span>
+                    Position evaluation: <span className="font-semibold tabular-nums">{fmtEval(sf.eval)}</span>
                     <span className="text-on-surface-variant"> · {sf.name}, depth {sf.depth}</span>
                   </div>
                 ) : over ? (
-                  <div className="text-body-sm">{atLineEnd ? "End of the line" : "This position"}: <span className="font-semibold">{over}</span>.</div>
+                  <div className="text-body-sm">Position evaluation: <span className="font-semibold">{over}</span>.</div>
                 ) : (<>
                   {evalHere ? (
                     <div className="text-body-sm">
-                      This position: <span className="font-semibold tabular-nums">{fmtEval(evalHere)}</span><span className="text-on-surface-variant"> · a stored evaluation</span>
+                      Position evaluation: <span className="font-semibold tabular-nums">{fmtEval(evalHere)}</span><span className="text-on-surface-variant"> · a stored evaluation</span>
                     </div>
                   ) : (
                     <div className="text-label-sm text-on-surface-variant">No engine evaluation of this position.</div>
