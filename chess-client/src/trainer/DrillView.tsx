@@ -823,7 +823,6 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
   const bookNext = reviewing ? replaying?.[path.length] ?? null : (phase === "show" || phase === "missed") ? target : null;
   const mineHere = lastPlayed ? lastPlayed.mine : chapter.start.mine;
   const evalHere = statsHere()?.eval;
-  const endEval = lineMoves ? lineMoves[lineMoves.length - 1]?.engine : undefined;
 
   // The position asked of the server's Stockfish: under way, what went wrong.
   const [evaluating, setEvaluating] = useState(false);
@@ -1034,7 +1033,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
               here now one might not expect. */}
           <div className="shrink-0 mt-1 px-2 flex border-b border-outline/40 overflow-x-auto" role="tablist">
             {TABS.map((t) => {
-              const dot = (t.id === "comments" && !!comment) || (t.id === "engine" && atEnd && !!endEval) || (t.id === "reference" && bookChoice.length > 0);
+              const dot = (t.id === "comments" && !!comment) || (t.id === "engine" && !!lastPlayed?.engine) || (t.id === "reference" && bookChoice.length > 0);
               return (
                 <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => pickTab(t.id)}
                   className={`h-9 px-1.5 text-label-md whitespace-nowrap border-b-2 -mb-px ${tab === t.id ? "border-primary text-primary" : "border-transparent text-on-surface-variant hover:text-on-surface"}`}>
@@ -1107,10 +1106,10 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
               )}
             </>)}
             {tab === "engine" && (() => {
-              // This position: Stockfish's, kept (the line's end, or one
-              // asked for); else the database's stored one; checkmate or
+              // The position on the board, wherever it is in the line:
+              // Stockfish's, kept (the analysis, the Engine panel, one asked
+              // for); else the database's stored one; checkmate or
               // stalemate; or the server asked.
-              const atLineEnd = !!lineMoves && path.length >= lineMoves.length;
               const sf = lastPlayed?.engine;
               const over = sf || !path.length ? null : lineOver(drill, path);
               return (<>
@@ -1141,18 +1140,6 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
                   )}
                   {evalError && <div className="text-label-sm text-error">{evalError}</div>}
                 </>)}
-                {/* The line's end, from before it: where the line leads. */}
-                {lineMoves && !atLineEnd && (endEval ? (
-                  <div className="text-body-sm">
-                    End of the line: <span className="font-semibold tabular-nums">{fmtEval(endEval.eval)}</span>
-                    <span className="text-on-surface-variant"> · {endEval.name}, depth {endEval.depth}</span>
-                  </div>
-                ) : lineOver(drill, lineMoves) ? (
-                  <div className="text-body-sm">End of the line: <span className="font-semibold">{lineOver(drill, lineMoves)}</span>.</div>
-                ) : null)}
-                {!lineMoves && (
-                  <div className="text-label-sm text-on-surface-variant">The end of the line, once the line is done: the opponent may still turn either way.</div>
-                )}
               </>);
             })()}
             {tab === "reference" && (<>
