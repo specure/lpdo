@@ -1199,8 +1199,8 @@ pub struct PositionStat {
     /// played first.
     pub moves: Vec<MoveStat>,
     pub eval: Option<Eval>,
-    /// At the end of a line: Stockfish's evaluation, as deep as kept — by the
-    /// analysis job, or the Engine panel. Attached when the figures are
+    /// Stockfish's evaluation, as deep as kept — at the ends of the lines by
+    /// the analysis job; elsewhere where the Engine panel or the phone asked. Attached when the figures are
     /// served, not kept with them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub engine: Option<LineEndEval>,
@@ -2143,9 +2143,28 @@ fn kept_evals(conn: &Connection, fens: &[String]) -> Result<std::collections::Ha
     Ok(out)
 }
 
-/// The line ends' Stockfish evaluations put on the chapter's figures.
-pub fn attach_line_end_evals(conn: &Connection, id: i64, positions: &mut [PositionStat]) -> Result<()> {
-    let ends = line_ends(conn, id)?;
+/// The chapter's positions after its moves, of the lines not switched off:
+/// their key (the client's) and FEN, once each.
+fn chapter_positions(conn: &Connection, id: i64) -> Result<Vec<(String, String)>> {
+    let pgn = get_chapter(conn, id)?.pgn;
+    let w = walk(&movetext_of(&pgn))?;
+    let mut seen = std::collections::HashSet::new();
+    Ok(w.rows.iter()
+        .filter(|r| r.active && seen.insert(r.after_zobrist))
+        .map(|r| (r.after_key.clone(), r.after_fen.clone()))
+        .collect())
+}
+
+/// The deepest Stockfish evaluation kept for one position, any version.
+pub fn kept_eval(conn: &Connection, fen: &str) -> Result<Option<LineEndEval>> {
+    Ok(kept_evals(conn, &[fen.to_string()])?.into_values().next())
+}
+
+/// Stockfish's evaluations kept for the chapter's positions put on its
+/// figures: the ends of the lines (the analysis job's), and any other
+/// position evaluated — in the Engine panel, or asked for from the phone.
+pub fn attach_engine_evals(conn: &Connection, id: i64, positions: &mut [PositionStat]) -> Result<()> {
+    let ends = chapter_positions(conn, id)?;
     let fens: Vec<String> = ends.iter().map(|(_, f)| f.clone()).collect();
     let evals = kept_evals(conn, &fens)?;
     let by_key: std::collections::HashMap<&str, &LineEndEval> = ends.iter()
@@ -3071,9 +3090,19 @@ mod tests {
         assert_eq!(line_ends_to_evaluate(&conn, id, "Stockfish 19", 20).unwrap().len(), 1);
         assert_eq!(line_ends_to_evaluate(&conn, id, "Stockfish 19", 24).unwrap().len(), 2, "deeper wanted: both again");
         let mut positions = chapter_stats(&conn, id).unwrap();
-        attach_line_end_evals(&conn, id, &mut positions).unwrap();
+        attach_engine_evals(&conn, id, &mut positions).unwrap();
         let e = positions.iter().find_map(|p| p.engine.clone()).expect("an evaluation on the figures");
         assert_eq!((e.cp, e.depth, e.engine.as_str()), (Some(35), 22, "Stockfish 19"));
+        // A position within a line, evaluated (the Engine panel, the phone):
+        // on the figures too, and found by itself.
+        let mid = "rnbqkbnr/pppp1ppp/4p3/8/3PP3/8/PPP2PPP/RNBQKBNR b KQkq - 0 2";
+        let deep = crate::engine::Snapshot { depth: 24, ..snap.clone() };
+        crate::engine::save_eval(&conn, crate::engine::Kind::Stockfish, "Stockfish 19", &crate::engine::position_key(mid), &deep).unwrap();
+        assert_eq!(kept_eval(&conn, mid).unwrap().map(|e| e.depth), Some(24));
+        let mut positions = chapter_stats(&conn, id).unwrap();
+        attach_engine_evals(&conn, id, &mut positions).unwrap();
+        assert_eq!(positions.iter().filter(|p| p.engine.is_some()).count(), 2);
+        assert!(positions.iter().any(|p| mid.starts_with(p.key.as_str()) && p.engine.as_ref().is_some_and(|e| e.depth == 24)));
     }
 
     /// One's games through a linked handle count as one's own (#90), within

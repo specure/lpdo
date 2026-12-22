@@ -24,7 +24,7 @@ export interface StudyChapter { id: number; name: string; due: number; fresh: nu
 /** Moves due a round asks, for each new move it teaches. */
 export const REVIEWS_PER_NEW = 3;
 
-export default function StudyRun({ book, color, chapters, load, store, conflicts, onClose, onPromote, outside }: {
+export default function StudyRun({ book, color, chapters, load, store, conflicts, onClose, onPromote, onEvaluate, outside }: {
   /** The book: its name and colour, for the study log. */
   book: string;
   color: Side;
@@ -36,6 +36,7 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
   onClose: () => void;
   /** One's move made the main one in a step's chapter (see DrillView). */
   onPromote?: (chapter: LpdoChapter, path: PNode[]) => Promise<void>;
+  onEvaluate?: (chapter: LpdoChapter, node: PNode, fen: string) => Promise<void>;
   /** The book's moves due only on lines Lines and Cut rare ends leave out:
    *  not asked, told (see bookReview). */
   outside?: number;
@@ -160,6 +161,7 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
     return (
       <DrillView key={`${round}-${at}`} chapter={pkg} store={store} onClose={onClose} conflicts={conflicts} log={log}
         onPromote={onPromote && ((path) => onPromote(pkg, path))}
+        onEvaluate={onEvaluate && ((node, fen) => onEvaluate(pkg, node, fen))}
         study={{
           learn: step.learn,
           keys: step.keys,

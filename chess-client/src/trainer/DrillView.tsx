@@ -69,6 +69,9 @@ interface Props {
   onPromote?: (path: PNode[]) => Promise<void>;
   /** Where the session's answers are logged (studyLog). */
   log?: LogSession;
+  /** The position after `node` (`fen`) evaluated by the server's Stockfish:
+   *  put on the node, the chapter kept. Absent: no server. */
+  onEvaluate?: (node: PNode, fen: string) => Promise<void>;
 }
 
 /** own: a move to answer; show: a new move shown, to be played; missed: a
@@ -190,7 +193,7 @@ const fmtEval = (e: Eval) => ("mate" in e
   ? `${e.mate > 0 ? "" : "−"}#${Math.abs(e.mate)}`
   : `${e.cp > 0 ? "+" : e.cp < 0 ? "−" : ""}${(Math.abs(e.cp) / 100).toFixed(2)}`);
 
-export default function DrillView({ chapter, store, onClose, study, conflicts, onPromote, log }: Props) {
+export default function DrillView({ chapter, store, onClose, study, conflicts, onPromote, log, onEvaluate }: Props) {
   const [coverage, setCoverage] = useState(() => drillCoverage());
   const [cut, setCut] = useState(() => drillCut());
   // A study step: the moves it may ask as due (the round's, and the new
@@ -816,6 +819,25 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
   const evalHere = statsHere()?.eval;
   const endEval = lineMoves ? lineMoves[lineMoves.length - 1]?.engine : undefined;
 
+  // The position asked of the server's Stockfish: under way, what went wrong.
+  const [evaluating, setEvaluating] = useState(false);
+  const [evalError, setEvalError] = useState<string | null>(null);
+  useEffect(() => setEvalError(null), [path]);
+  const evaluate = async () => {
+    const node = lastPlayed;
+    if (!onEvaluate || !node || evaluating) return;
+    setEvaluating(true);
+    setEvalError(null);
+    try {
+      await onEvaluate(node, fen);
+      setRev((r) => r + 1);
+    } catch (e) {
+      setEvalError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setEvaluating(false);
+    }
+  };
+
   // One's move made the main one: which is being saved, and what went wrong.
   const [promoting, setPromoting] = useState<PNode | null>(null);
   const [promoteError, setPromoteError] = useState<string | null>(null);
@@ -1075,31 +1097,55 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
                 </div>
               )}
             </>)}
-            {tab === "engine" && (<>
-              {/* The position's stored evaluation, where it has one — at the
-                  line's end the end's, below, is this position's. */}
-              {evalHere && !(lineMoves && path.length >= lineMoves.length && endEval) && (
-                <div className="text-body-sm">
-                  This position: <span className="font-semibold tabular-nums">{fmtEval(evalHere)}</span><span className="text-on-surface-variant"> · a stored evaluation</span>
-                </div>
-              )}
-              {lineMoves ? (() => {
-                // Checkmate or stalemate: nothing for Stockfish there.
-                const over = endEval ? null : lineOver(drill, lineMoves);
-                return endEval ? (
+            {tab === "engine" && (() => {
+              // This position: Stockfish's, kept (the line's end, or one
+              // asked for); else the database's stored one; checkmate or
+              // stalemate; or the server asked.
+              const atLineEnd = !!lineMoves && path.length >= lineMoves.length;
+              const sf = lastPlayed?.engine;
+              const over = sf || !path.length ? null : lineOver(drill, path);
+              return (<>
+                {sf ? (
+                  <div className="text-body-sm">
+                    {atLineEnd ? "End of the line" : "This position"}: <span className="font-semibold tabular-nums">{fmtEval(sf.eval)}</span>
+                    <span className="text-on-surface-variant"> · {sf.name}, depth {sf.depth}</span>
+                  </div>
+                ) : over ? (
+                  <div className="text-body-sm">{atLineEnd ? "End of the line" : "This position"}: <span className="font-semibold">{over}</span>.</div>
+                ) : (<>
+                  {evalHere ? (
+                    <div className="text-body-sm">
+                      This position: <span className="font-semibold tabular-nums">{fmtEval(evalHere)}</span><span className="text-on-surface-variant"> · a stored evaluation</span>
+                    </div>
+                  ) : (
+                    <div className="text-label-sm text-on-surface-variant">No engine evaluation of this position.</div>
+                  )}
+                  {onEvaluate && lastPlayed && (
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button onClick={() => void evaluate()} disabled={evaluating}
+                        title="Stockfish on the server, to the depth the ends of the lines are analysed at; kept there and on this phone"
+                        className="h-8 px-3 rounded-full text-label-md border border-outline/60 text-primary hover:bg-primary/8 disabled:opacity-50">
+                        {evaluating ? "Evaluating on the server…" : "Evaluate on the server"}
+                      </button>
+                      {evaluating && <span className="text-label-sm text-on-surface-variant">up to a minute or two</span>}
+                    </div>
+                  )}
+                  {evalError && <div className="text-label-sm text-error">{evalError}</div>}
+                </>)}
+                {/* The line's end, from before it: where the line leads. */}
+                {lineMoves && !atLineEnd && (endEval ? (
                   <div className="text-body-sm">
                     End of the line: <span className="font-semibold tabular-nums">{fmtEval(endEval.eval)}</span>
                     <span className="text-on-surface-variant"> · {endEval.name}, depth {endEval.depth}</span>
                   </div>
-                ) : over ? (
-                  <div className="text-body-sm">End of the line: <span className="font-semibold">{over}</span>.</div>
-                ) : (
-                  <div className="text-label-sm text-on-surface-variant">No engine evaluation of {path.length >= lineMoves.length ? "this position" : "the line's end"}.</div>
-                );
-              })() : (
-                <div className="text-label-sm text-on-surface-variant">The end of the line, once the line is done: the opponent may still turn either way.</div>
-              )}
-            </>)}
+                ) : lineOver(drill, lineMoves) ? (
+                  <div className="text-body-sm">End of the line: <span className="font-semibold">{lineOver(drill, lineMoves)}</span>.</div>
+                ) : null)}
+                {!lineMoves && (
+                  <div className="text-label-sm text-on-surface-variant">The end of the line, once the line is done: the opponent may still turn either way.</div>
+                )}
+              </>);
+            })()}
             {tab === "reference" && (<>
               {bookChoice.length > 0 && (
                 <div className="text-label-md space-y-0.5">

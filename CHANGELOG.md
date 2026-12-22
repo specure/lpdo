@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Phone trainer: a position evaluated on the server** — in the drill's
+  **Engine** tab, a position without Stockfish's evaluation (the end of a
+  stretch being learnt, say) has **Evaluate on the server**: the server's
+  Stockfish evaluates it as it does the ends of the lines — to the depth of
+  Maintenance → Repertoire, making way for the Engine panel, at most 2
+  minutes (`POST /repertoire/evaluate`). Kept on the server with the engine's
+  results, and in the chapter on the phone, offline from then on. A
+  chapter's figures now carry Stockfish's evaluation of any of its positions
+  kept on the server — the Engine panel's too — not only of its line ends,
+  and the Engine tab shows the one of the position on the board.
 - **Phone trainer: your move chosen in the drill** — in the drill's **Moves**
   tab, each of your alternatives to the book's main move has **Make main**:
   the chapter on your server is changed so that this move is the main one

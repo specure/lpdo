@@ -16,7 +16,7 @@ import DrillSettings from "../trainer/DrillSettings";
 import ScanView from "./ScanView";
 import ServerView from "./ServerView";
 import { cardStore, deleteChapter, keepData, listChapters, loadPrefs, saveChapter, savePrefs, type Prefs } from "./db";
-import { setChapterActive, conflictMap, loadLink, promoteOnServer, loadSyncState, saveLink, shareSettingsFromPhone, sync, syncingCardStore, type Link, type SyncState } from "./sync";
+import { setChapterActive, conflictMap, evaluateOnServer, loadLink, promoteOnServer, loadSyncState, saveLink, shareSettingsFromPhone, sync, syncingCardStore, type Link, type SyncState } from "./sync";
 
 const syncedAt = (iso: string | null) => {
   if (!iso) return "";
@@ -230,6 +230,14 @@ export default function TrainerApp() {
         await saveChapter(c);
       }
     : undefined;
+  /** A position evaluated by the server's Stockfish: put on its move in the
+   *  chapter here, and kept — there offline from now on. */
+  const evaluate = link
+    ? async (c: LpdoChapter, node: PNode, fen: string) => {
+        node.engine = await evaluateOnServer(link, fen);
+        await saveChapter(c);
+      }
+    : undefined;
   const backToList = () => { setDrilling(null); setStudying(null); void load(); void runSync(); };
 
   if (scanning) return <ScanView onDone={scanned} onCancel={stopScan} />;
@@ -250,6 +258,7 @@ export default function TrainerApp() {
     return (
       <div className={screen}>
         <DrillView chapter={drilling} store={store} conflicts={conflicts} onClose={backToList} log={drillLog ?? undefined}
+          onEvaluate={evaluate && ((node, fen) => evaluate(drilling, node, fen))}
           onPromote={promote && fromServer(drilling) ? (path) => promote(drilling, path) : undefined} />
       </div>
     );
@@ -258,7 +267,7 @@ export default function TrainerApp() {
     const byId = new Map((chapters ?? []).map((c) => [c.chapter.id, c]));
     return (
       <div className={screen}>
-        <StudyRun book={studying.book} color={studying.color} chapters={studying.chapters} outside={studying.outside} store={store} conflicts={conflicts} onClose={backToList} onPromote={promote}
+        <StudyRun book={studying.book} color={studying.color} chapters={studying.chapters} outside={studying.outside} store={store} conflicts={conflicts} onClose={backToList} onPromote={promote} onEvaluate={evaluate}
           load={async (id) => { const c = byId.get(id); if (!c) throw new Error("That chapter is no longer on this phone."); return c; }} />
       </div>
     );

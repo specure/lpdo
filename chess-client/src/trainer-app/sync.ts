@@ -15,7 +15,7 @@ import { parsePgnTree } from "../lib/parsePgnTree";
 import { serializeMovetext } from "../lib/serializeMovetext";
 import { promoteInGame } from "../trainer/promote";
 import { applyEvent, applySettings, currentSettings, setSettingsSink, type Card, type DrillEvent, type DrillSettings } from "../trainer/drill";
-import type { LpdoChapter, Side } from "../trainer/format";
+import type { Eval, LpdoChapter, Side } from "../trainer/format";
 import type { OtherMove } from "../trainer/DrillView";
 import { cardStore, deleteChapterById, getMeta, listChapters, putMeta, replaceCards, saveChapter } from "./db";
 
@@ -215,6 +215,27 @@ export async function sync(link: Link, onStep?: (what: string) => void): Promise
 /** One's move made the main one at its position, in the chapter on the
  *  server: the chapter read as it is there now, the move promoted in it,
  *  saved. The next sync brings the chapter as the server now has it. */
+/** A position evaluated by the server's Stockfish, as the ends of the lines
+ *  are (the repertoire's depth), and kept there: the evaluation, from White's
+ *  side, as a package has it. */
+export async function evaluateOnServer(link: Link, fen: string): Promise<{ eval: Eval; depth: number; name: string }> {
+  let res: Response;
+  try {
+    res = await fetch(`${link.url}/repertoire/evaluate`, {
+      method: "POST",
+      headers: { "x-lpdo-token": link.token, "content-type": "application/json" },
+      body: JSON.stringify({ fen }),
+    });
+  } catch {
+    throw new Error("The server does not answer — is Tailscale on?");
+  }
+  if (res.status === 401) throw new Error("The server refused the access token.");
+  if (res.status === 404 || res.status === 405) throw new Error("The server does not offer this yet — update LPDO on the computer.");
+  if (!res.ok) throw new Error((await res.text().catch(() => "")).slice(0, 200) || `The server: ${res.status}`);
+  const r = await res.json() as { cp?: number; mate?: number; depth: number; engine: string };
+  return { eval: r.mate != null ? { mate: r.mate } : { cp: r.cp ?? 0 }, depth: r.depth, name: r.engine };
+}
+
 export async function promoteOnServer(link: Link, chapterId: number, sans: string[]): Promise<void> {
   const detail = await call<{ pgn: string }>(link, `/repertoire/chapters/${chapterId}`);
   const game = parsePgnTree(detail.pgn);

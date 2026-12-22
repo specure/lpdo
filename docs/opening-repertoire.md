@@ -331,6 +331,17 @@ A line that ends in checkmate or stalemate has nothing to evaluate; the drill
 says so at its end. Send or save the chapter for the phone after the
 analysis, for the phone to have the evaluations.
 
+Any other position without an evaluation — the end of a stretch you are
+learning, say — can be evaluated from the phone: **Evaluate on the server** in
+the drill's **Engine** tab asks the server's Stockfish, the same way and to the
+same depth as the ends of the lines (it waits while the Engine panel on the
+computer analyses; up to a minute or two). The evaluation is kept on the
+server, where every chapter reaching the position finds it, and in the chapter
+on the phone, offline from then on. Evaluations the Engine panel keeps come to
+the phone too: a chapter's figures carry Stockfish's evaluation of any of its
+positions, not only the ends of its lines. It needs the server reached (the
+trainer synced with it).
+
 You need not start it: the server analyses the chapters of the active books
 by itself — a chapter new or with its moves changed, once nobody has changed it
 for 15 minutes — one at a time, never beside another job, Stockfish at a lower
