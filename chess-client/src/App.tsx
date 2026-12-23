@@ -44,6 +44,7 @@ import { CursorPath } from "./lib/moveTreeNav";
 import { setAppVersion as setCrashAppVersion, setCrashContext } from "./lib/crashLog";
 import HomeEmptyState from "./components/HomeEmptyState";
 import RecentGamesPage from "./components/RecentGamesPage";
+import StudyPage from "./components/study/StudyPage";
 import UpdateBanner, { EngineUpdateBanner } from "./components/UpdateBanner";
 
 /** How many games the Analysis board holds at once. Each open game keeps its
@@ -72,6 +73,7 @@ type ServerStatus = "checking" | "connected" | "disconnected" | "unauthorized";
 const NAV = [
   ["home", "Home"],
   ["mygames", "My games"],
+  ["study", "Study"],
   ["prep", "Prep"],
   ["repertoire", "Repertoire"],
   ["recent", "Recent"],
@@ -527,7 +529,7 @@ export default function App() {
   const [showAddGame, setShowAddGame] = useState(false);
   // A chapter asked for from Analysis, until the Repertoire page has opened it.
   const [repertoireOpen, setRepertoireOpen] = useState<RepertoireOpen | null>(null);
-  const [mode, setMode] = useState<"home" | "players" | "prep" | "games" | "analysis" | "repertoire" | "recent" | "local" | "maintenance">("home");
+  const [mode, setMode] = useState<"home" | "players" | "prep" | "games" | "analysis" | "repertoire" | "recent" | "study" | "local" | "maintenance">("home");
   // When set, focuses the player search input on the next render (used so the
   // Home screen's "Search a player" card can switch tabs and focus in one step).
   const [pendingSearchFocus, setPendingSearchFocus] = useState(false);
@@ -1043,6 +1045,9 @@ export default function App() {
           onOpenGame={openManyInAnalysis}
         />
       )}
+      {mode === "study" && status === "connected" && (
+        <StudyPage onOpenGame={openManyInAnalysis} onMyGames={myPlayer ? () => void handleMyGames() : undefined} />
+      )}
       {mode === "maintenance" && (
         <MaintenancePanel
           onRunWizard={() => setShowSetup(true)}
@@ -1052,7 +1057,7 @@ export default function App() {
         />
       )}
 
-      {(status === "disconnected" || status === "unauthorized") && (mode === "players" || mode === "prep" || mode === "games" || mode === "analysis" || mode === "repertoire") ? (
+      {(status === "disconnected" || status === "unauthorized") && (mode === "players" || mode === "prep" || mode === "games" || mode === "analysis" || mode === "repertoire" || mode === "study") ? (
         <div className="flex-1 flex items-center justify-center bg-surface-dim">
           {/* M3 outlined card — Expressive uses xl (28px) corners */}
           <div className="max-w-md p-8 rounded-xl bg-surface-container-high text-center space-y-3">

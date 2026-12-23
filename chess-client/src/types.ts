@@ -45,6 +45,10 @@ export interface GameDetail {
   visibility: string | null;
   collections: string[];
   deleted_at: string | null;
+  /** Its place on the Study board, if it has been there; undefined from an
+   *  older server. */
+  study?: import("./lib/study").Study | null;
+  study_stage?: import("./lib/study").Stage | null;
 }
 
 export interface PlayerInfo {

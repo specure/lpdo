@@ -1065,6 +1065,9 @@ pub fn import_pgn(
     };
 
     let collection_id = upsert_collection(conn, &spec.collection)?;
+    // The games imported get ids above this one: their Study tags (a
+    // backup's) are looked for among them only.
+    let last_id: u32 = conn.query_row("SELECT COALESCE(MAX(id), 0) FROM games", [], |r| r.get(0))?;
 
     let pgn_files = collect_pgn_files(path)?;
 
@@ -1264,6 +1267,14 @@ pub fn import_pgn(
         crate::db::queries::recalculate_game_counts_for_items(conn, &run_items)?;
     } else {
         crate::db::queries::recalculate_game_counts(conn)?;
+    }
+
+    // A backup's games bring their place on the Study board back.
+    if import_result.is_ok() {
+        let n = crate::study::adopt_tags(conn, last_id)?;
+        if n > 0 {
+            reporter.log(format!("{n} game(s) back on the Study board."));
+        }
     }
 
     pb.finish_and_clear();

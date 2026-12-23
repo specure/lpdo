@@ -8,6 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Study board** — a new **Study** page follows your own games through an
+  analysis, as cards in five columns:
+  - **To analyse**;
+  - **Analysed myself**;
+  - **Scheduled**: the training's date and the trainer, grouped by training;
+  - **Add comments**: the training's day has come;
+  - **Done**: the last 30 days.
+
+  Games come onto the board from My games (**Add to study** in the More menu,
+  or in Details). Cards move by dragging or with their own buttons, and a
+  click opens the game in Analysis. Saving comments to a game in Add comments
+  offers to finish it. The game lists mark the board's games (**Analysed**
+  once done) and can filter by them. Details lists a game's steps, and
+  backups keep them as PGN tags. See `docs/study-board.md`.
 - **Phone trainer: a position evaluated on the server** — in the drill's
   **Engine** tab, a position without Stockfish's evaluation (the end of a
   stretch being learnt, say) has **Evaluate on the server**: the server's

@@ -97,6 +97,7 @@ const DATE_MACROS: &str = "\
 pub fn hard_delete_game(conn: &Connection, id: u32) -> Result<()> {
     conn.execute("DELETE FROM positions WHERE game_id = ?", duckdb::params![id])?;
     conn.execute("DELETE FROM game_collections WHERE game_id = ?", duckdb::params![id])?;
+    crate::study::remove(conn, id)?;
     conn.execute("DELETE FROM games WHERE id = ?", duckdb::params![id])?;
     Ok(())
 }
@@ -867,6 +868,8 @@ fn apply_dedup(conn: &Connection, losers: &[(u32, u32)]) -> Result<()> {
         }
         app.flush()?;
     }
+    // A loser's place on the Study board passes to its winner.
+    crate::study::pass_on(conn)?;
     // Move each loser's collection memberships onto its winner via an anti-join
     // rather than `ON CONFLICT DO NOTHING`: the upsert against the composite-PK
     // ART index could leave it inconsistent, and a later DELETE then died with
