@@ -246,16 +246,16 @@ export default function GamesPage({ scopePublicOnly, scopeCollectionId, scopeInc
   async function studySelected() {
     try {
       const added = await addToStudy(notOnBoard.map((g) => g.id));
-      setExportNote(added === 1 ? "Added to the Study board" : `${added} games added to the Study board`);
+      setExportNote(added === 1 ? "Added to Analysis" : `${added} games added to Analysis`);
     } catch (e) {
       setExportNote(`Not added: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
   const studyEntries: MenuEntry[] = notOnBoard.length === 0 ? [] : [{
-    label: notOnBoard.length === 1 ? "Add to study" : `Add the ${notOnBoard.length} selected to study`,
+    label: notOnBoard.length === 1 ? "Add to analysis" : `Add the ${notOnBoard.length} selected to analysis`,
     onClick: () => void studySelected(),
     separated: true,
-    title: "Put on the Study board, under To analyse",
+    title: "Put on the Analysis page, under To analyse",
   }];
   const selectionEntries = extras.length === 0 ? [] : [
     { label: `Print the ${n} selected…`, onClick: () => void printSelected("print") },
@@ -266,13 +266,13 @@ export default function GamesPage({ scopePublicOnly, scopeCollectionId, scopeInc
   // double-click in the list do it too).
   const openEntries: MenuEntry[] = !selectedGame || !onOpenInAnalysis ? [] : [
     extras.length
-      ? { label: `Open the ${extras.length + 1} selected in Analysis`, onClick: () => void openInAnalysis([selectedGame, ...extras]),
-          title: "Open the selected games on the editable Analysis board, this one first" }
-      : { label: "Open in Analysis", onClick: () => void openInAnalysis([selectedGame]),
-          title: "Open this game on the editable Analysis board (Enter). Ctrl-click other games in the list to open several at once." },
+      ? { label: `Open the ${extras.length + 1} selected in Boards`, onClick: () => void openInAnalysis([selectedGame, ...extras]),
+          title: "Open the selected games in Boards, where they can be edited, this one first" }
+      : { label: "Open in Boards", onClick: () => void openInAnalysis([selectedGame]),
+          title: "Open this game in Boards, where it can be edited (Enter). Ctrl-click other games in the list to open several at once." },
     ...(onOpenManyInAnalysis && !extras.length && games.length > 1 && games.length <= (analysisCapacity ?? 0) && !loading
-      ? [{ label: `Open all ${games.length} in Analysis`, onClick: () => void openInAnalysis([selectedGame, ...games.filter((g) => g.id !== selectedGame.id)]),
-           title: "Open every game in the list on the Analysis board, this one first" }]
+      ? [{ label: `Open all ${games.length} in Boards`, onClick: () => void openInAnalysis([selectedGame, ...games.filter((g) => g.id !== selectedGame.id)]),
+           title: "Open every game in the list in Boards, this one first" }]
       : []),
   ];
   async function openInAnalysis(list: GameSummary[]) {
@@ -280,7 +280,7 @@ export default function GamesPage({ scopePublicOnly, scopeCollectionId, scopeInc
     const left = await onOpenManyInAnalysis(list);
     if (left > 0) {
       setAnalysisNote(
-        `${left === list.length ? "These games do" : `${left} of these games do`} not fit: the Analysis board holds ${analysisCapacity ?? "only so many"} games at once. Close some there first.`,
+        `${left === list.length ? "These games do" : `${left} of these games do`} not fit: Boards holds ${analysisCapacity ?? "only so many"} games at once. Close some there first.`,
       );
     }
   }
@@ -659,18 +659,18 @@ export default function GamesPage({ scopePublicOnly, scopeCollectionId, scopeInc
             </div>
             {/* The Study board's games: on it, or done with (Analysed). */}
             <div>
-              <div className="text-label-md text-on-surface-variant mb-1.5">Study</div>
+              <div className="text-label-md text-on-surface-variant mb-1.5">Analysis</div>
               <select value={studyFilter} onChange={(e) => setStudyFilter(e.target.value)} className={`w-full ${textInput} cursor-pointer`}>
                 <option value="">Any</option>
-                <option value="progress">On the Study board</option>
+                <option value="progress">On the Analysis page</option>
                 <option value="analysed">Analysed</option>
-                <option value="any">Ever on the Study board</option>
+                <option value="any">Ever on the Analysis page</option>
               </select>
             </div>
             {/* Engine games (#296) — the same switch as on Analysis and the
                 Players list: off, they count nowhere. */}
             <label className="flex items-center gap-2 text-body-sm text-on-surface cursor-pointer"
-              title="TCEC and the like, games rated above any human, and BOT-titled players. Off, they are left out of the games and the move statistics, here and on Analysis.">
+              title="TCEC and the like, games rated above any human, and BOT-titled players. Off, they are left out of the games and the move statistics, here and in Boards.">
               <input type="checkbox" checked={showEngines} onChange={(e) => setShowEngines(e.target.checked)} className="accent-primary" />
               <span>Include engine games</span>
             </label>
@@ -883,7 +883,7 @@ export default function GamesPage({ scopePublicOnly, scopeCollectionId, scopeInc
                                 if (!onOpenInAnalysis || e.ctrlKey || e.metaKey || e.shiftKey) return;
                                 void openInAnalysis([game]);
                               }}
-                              title="Double-click or Enter opens the game in Analysis. Ctrl-click or Shift-click selects several."
+                              title="Double-click or Enter opens the game in Boards. Ctrl-click or Shift-click selects several."
                               style={{ display: "grid", gridTemplateColumns: gridCols }}
                               className={`w-full items-baseline text-body-sm text-left transition-colors duration-short3 ease-standard ${
                                 selected ? "bg-secondary-container text-on-secondary-container" : "text-on-surface hover:bg-on-surface/8 active:bg-on-surface/12"
@@ -897,7 +897,7 @@ export default function GamesPage({ scopePublicOnly, scopeCollectionId, scopeInc
                               <span className={`px-3 py-1.5 truncate ${subText}`}>
                                 {studyMarks.has(game.id) && (
                                   <span className={`mr-1.5 px-1.5 rounded-full text-label-sm border ${studyMarks.get(game.id) === "done" ? "border-success/60 text-success" : "border-primary/60 text-primary"}`}
-                                    title={`Study board: ${stageMark(studyMarks.get(game.id)!)}`}>{stageMark(studyMarks.get(game.id)!)}</span>
+                                    title={`Analysis: ${stageMark(studyMarks.get(game.id)!)}`}>{stageMark(studyMarks.get(game.id)!)}</span>
                                 )}
                                 {game.event ?? ""}
                               </span>

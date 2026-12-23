@@ -89,7 +89,7 @@ the rest of the app. The home screen shows what came in and when.
   recent games, and study what you'll be facing.
 - **Opening tree** over any position, with game counts, scores and performance.
 - **Opening repertoire** as books and chapters — the lines you play, studied
-  in the Analysis page beside the reference database and the engines, with
+  in Boards beside the reference database and the engines, with
   chapters and moves switched on or off.
 - **Position search** across the whole database, backed by a position index.
 

@@ -69,17 +69,20 @@ type ServerStatus = "checking" | "connected" | "disconnected" | "unauthorized";
 // seconds — e.g. launched from the installer's finish page right after the
 // service was registered), and a single failed probe used to pin "Server
 // offline" for up to 30 minutes until the app was restarted.
-/** The top bar's places, in the order of the cards on Home. */
+/** The top bar's places, in the order of the cards on Home. The names
+ *  shown are not the modes': "analysis" is the board of opened games, shown
+ *  as Boards; "study" is the analysis workflow (the cards), shown as
+ *  Analysis. */
 const NAV = [
   ["home", "Home"],
   ["mygames", "My games"],
-  ["study", "Study"],
+  ["study", "Analysis"],
   ["prep", "Prep"],
   ["repertoire", "Repertoire"],
   ["recent", "Recent"],
   ["players", "Players"],
   ["games", "Games"],
-  ["analysis", "Analysis"],
+  ["analysis", "Boards"],
   ["local", "PGNs"],
 ] as const;
 

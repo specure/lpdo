@@ -1,6 +1,6 @@
-# The Study board
+# The Analysis page
 
-The **Study** page (top bar, next to My games) follows your own games through
+The **Analysis** page (top bar, next to My games) follows your own games through
 an analysis: first on your own, then with a trainer in an online training.
 Each game is a card in one of five columns:
 
@@ -15,8 +15,8 @@ Each game is a card in one of five columns:
 ## Putting games on the board
 
 In **My games** (or any game list), select a game, or several with Ctrl-click,
-and choose **Add to study** in the preview's **More** menu. A game's
-**Details** also has **+ Add to study**. Nothing is put on the board
+and choose **Add to analysis** in the preview's **More** menu. A game's
+**Details** also has **+ Add to analysis**. Nothing is put on the board
 automatically.
 
 ## Moving a card
@@ -34,7 +34,7 @@ automatically.
   - mark it done;
   - move it back a column (going back clears that step's date);
   - take it off the board (the game itself stays).
-- A click on a card opens the game on the Analysis board.
+- A click on a card opens the game in **Boards** (the page of opened games, called Analysis before).
 
 When you save your moves or comments in a game that is in **To analyse**, LPDO
 asks once whether to mark it **Analysed myself**. When the game is in
@@ -45,7 +45,7 @@ sends the game to **Done**.
 
 - **Marks:** a game on the board shows its column in the game list, in front
   of the event. A finished game shows **Analysed**.
-- **Filter:** the list's **Study** filter shows only the games on the board,
+- **Filter:** the list's **Analysis** filter shows only the games on the board,
   the analysed ones, or every game that has ever been on it.
 - **Details:** a game's Details lists its steps, for example "added 2 Dec ·
   analysed myself 5 Dec · training 12 Jan with IM … · done 13 Jan". The

@@ -31,7 +31,7 @@ export default function StudySection({ detail, onChanged }: { detail: GameDetail
     return (
       <div className="flex items-center gap-2">
         <button onClick={() => void run(() => addToStudy([detail.id]))} disabled={busy} className={btn}
-          title="Put it on the Study board, under To analyse">+ Add to study</button>
+          title="Put it on the Analysis page, under To analyse">+ Add to analysis</button>
         {error && <span className="text-label-sm text-error">{error}</span>}
       </div>
     );
@@ -45,7 +45,7 @@ export default function StudySection({ detail, onChanged }: { detail: GameDetail
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-label-md text-on-surface-variant">Study</span>
+        <span className="text-label-md text-on-surface-variant">Analysis</span>
         <span className={`text-label-sm px-2 h-5 inline-flex items-center rounded-full border ${stage === "done" ? "border-success/60 text-success" : "border-primary/60 text-primary"}`}>
           {stageMark(stage)}
         </span>

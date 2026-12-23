@@ -1273,7 +1273,7 @@ pub fn import_pgn(
     if import_result.is_ok() {
         let n = crate::study::adopt_tags(conn, last_id)?;
         if n > 0 {
-            reporter.log(format!("{n} game(s) back on the Study board."));
+            reporter.log(format!("{n} game(s) back on the Analysis page."));
         }
     }
 

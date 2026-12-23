@@ -107,7 +107,7 @@ export default function StudyPage({ onOpenGame, onMyGames }: Props) {
     }
   }
   async function takeOff(card: StudyCard) {
-    if (!window.confirm(`Take “${card.white} – ${card.black}” off the Study board? Its dates and trainer are forgotten; the game itself stays.`)) return;
+    if (!window.confirm(`Take “${card.white} – ${card.black}” off the Analysis page? Its dates and trainer are forgotten; the game itself stays.`)) return;
     try {
       await removeFromStudy(card.id);
     } catch (e) {
@@ -116,7 +116,7 @@ export default function StudyPage({ onOpenGame, onMyGames }: Props) {
   }
   async function open(card: StudyCard) {
     const left = await onOpenGame([summary(card)]);
-    if (left > 0) setNote("The Analysis board is full: close a game there first.");
+    if (left > 0) setNote("Boards is full: close a game there first.");
   }
 
   /** A card dropped on a column, or sent there by a button. */
@@ -165,7 +165,7 @@ export default function StudyPage({ onOpenGame, onMyGames }: Props) {
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-surface-dim">
       <div className="shrink-0 px-4 py-3 flex items-center gap-3 border-b border-outline/40 bg-surface">
-        <h1 className="text-title-lg text-on-surface">Study</h1>
+        <h1 className="text-title-lg text-on-surface">Analysis</h1>
         <span className="text-body-sm text-on-surface-variant">
           {board ? `${total} game${total === 1 ? "" : "s"} in progress` : ""}
         </span>
@@ -210,7 +210,7 @@ export default function StudyPage({ onOpenGame, onMyGames }: Props) {
                   {col.cards.length === 0 && (
                     <div className="px-1 py-2 text-body-sm text-on-surface-variant">
                       {col.stage === "analyse" ? (
-                        <>None. Pick games in {onMyGames ? <button onClick={onMyGames} className="text-primary hover:underline">My games</button> : "My games"} and choose <b>Add to study</b> in the game's ⋯ menu or its Details.</>
+                        <>None. Pick games in {onMyGames ? <button onClick={onMyGames} className="text-primary hover:underline">My games</button> : "My games"} and choose <b>Add to analysis</b> in the game's ⋯ menu or its Details.</>
                       ) : "—"}
                     </div>
                   )}
@@ -284,7 +284,7 @@ function Card({ card: c, today, stage, next, back, onOpen, onSend, onReschedule,
   return (
     <div draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(c.id)); onDragStart(); }} onDragEnd={onDragEnd}
       className="relative rounded-md bg-surface-container-high border border-outline/30 hover:border-outline/70 cursor-grab active:cursor-grabbing">
-      <button onClick={onOpen} title="Open the game on the Analysis board" className="w-full text-left px-3 pt-2 pb-1.5">
+      <button onClick={onOpen} title="Open the game in Boards" className="w-full text-left px-3 pt-2 pb-1.5">
         <div className="flex items-center gap-1.5 text-body-md text-on-surface">
           {side && <span aria-label={`You had ${side}`} title={`You had ${side}`}>{side === "white" ? "♔" : "♚"}</span>}
           <span className="truncate">{title}</span>
@@ -311,7 +311,7 @@ function Card({ card: c, today, stage, next, back, onOpen, onSend, onReschedule,
           <div className="fixed inset-0 z-10" onClick={() => setMenu(false)} />
           <div className="absolute right-2 top-full -mt-1 z-20 min-w-48 py-1 rounded-md bg-surface-container-highest shadow-lg border border-outline/30"
             onClick={() => setMenu(false)}>
-            <button className={item} onClick={onOpen}>Open in Analysis</button>
+            <button className={item} onClick={onOpen}>Open in Boards</button>
             {(stage === "scheduled" || stage === "comments") && <button className={item} onClick={onReschedule}>Change the date or trainer…</button>}
             {stage !== "done" && stage !== "comments" && <button className={item} onClick={onDone}>Done</button>}
             {stage === "analyse" && <button className={item} onClick={() => onSend("scheduled")}>Schedule without analysing…</button>}

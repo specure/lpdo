@@ -400,9 +400,9 @@ export default function AnalysisPage({
                           setPly={setPreviewPly}
                           onReload={() => setPreviewReloadKey((k) => k + 1)}
                           openEntries={[{
-                            label: "Open in Analysis",
+                            label: "Open in Boards",
                             onClick: () => void openRelated(preview),
-                            title: "Open this game in its own Analysis tab",
+                            title: "Open this game in its own tab in Boards",
                           }]}
                           onClose={() => setPreview(null)}
                           boardId="analysis-related-preview"
@@ -502,7 +502,7 @@ export default function AnalysisPage({
           <div key={p.id} className="shrink-0 min-h-0" style={{ width: `${remembered?.[p.id] ?? Number(p.size)}%` }}>{p.node}</div>
         ))}
         <div className="flex-1 flex items-center justify-center text-on-surface-variant text-body-md px-6 text-center">
-          {emptyState ?? 'Open a game from the Games or Players page ("Open in Analysis") to start analysing.'}
+          {emptyState ?? 'Open a game from the Games or Players page ("Open in Boards") to start analysing.'}
         </div>
       </div>
     );
@@ -770,7 +770,7 @@ export default function AnalysisPage({
                 ) : (
                   <div className="flex-1 min-h-0 flex flex-col">
                     {/* Enter opens the previewed game, a double-click the game
-                        clicked — as the preview's "Open in Analysis" does. */}
+                        clicked — as the preview's "Open in Boards" does. */}
                     <div
                       className="flex-1 min-h-0 overflow-y-auto"
                       onKeyDown={(e) => {
@@ -794,7 +794,7 @@ export default function AnalysisPage({
                               className={`w-full flex items-baseline gap-2 px-3 py-1.5 text-body-sm text-left whitespace-nowrap transition-colors duration-short3 ease-standard ${
                                 on ? "bg-secondary-container text-on-secondary-container" : "text-on-surface hover:bg-on-surface/8 active:bg-on-surface/12"
                               }`}
-                              title="Preview this game. Double-click or Enter opens it in Analysis."
+                              title="Preview this game. Double-click or Enter opens it in Boards."
                             >
                               {/* Each rating in brackets after its player. Both
                                   count towards the order, so neither is singled out. */}

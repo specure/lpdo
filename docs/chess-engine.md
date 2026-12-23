@@ -81,7 +81,7 @@ The server finds `C:\Program Files\Stockfish\stockfish.exe` by itself.
 
 ## Checking
 
-Open the Engine panel on the Analysis page and choose **Local**. It shows the
+Open the Engine panel in Boards and choose **Local**. It shows the
 engine's name, the depth and the speed, and lines that deepen as you watch; if
 it still says *No chess engine on the server*, press **Check again**.
 Maintenance → Chess engine shows the same, and lets you choose between several
@@ -198,7 +198,7 @@ where it was: the principal moves are the four above.
 
 ## Arrows on the board
 
-The boards on the Games and Analysis pages draw the most played and the
+The boards on the Games and Boards pages draw the most played and the
 strongest moves, each with a checkbox above the board (per page, per
 computer):
 

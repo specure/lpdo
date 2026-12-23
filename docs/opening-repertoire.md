@@ -7,7 +7,7 @@ its author and a link to the course), chapters for its sections, each chapter
 one tree of lines with variations and comments. The books are in a panel on
 the left, the selected book's chapters in a panel beside it (« folds either
 away to a strip, as the Players page's list), and the chapter being studied
-is on the right, with the Analysis page's own layout — board, move
+is on the right, with the Boards page's own layout — board, move
 list, Reference, Games and Lines, the engines — so switching chapters, or
 books, stays on the page. The design is in
 [design/opening-repertoire.md](design/opening-repertoire.md); this is how it
@@ -137,7 +137,7 @@ has it. Exported books carry their model games, marked `[LpdoModelGame "1"]`
 with their own headers, so **Import…** makes them model games again; other
 programs read them as ordinary annotated games.
 
-A model game **prints** as a game on the Analysis page does: with one on the
+A model game **prints** as a game in Boards does: with one on the
 board, the board's **More** menu has **Print…** and **Export as PDF…** — the
 pages shown before they leave, two columns, the comments in italics, a
 diagram wherever a comment asks for one (`[#]`) — or, with **A diagram at
@@ -181,7 +181,7 @@ following for now, or a variation you play differently from another book. The sw
 ## Studying a chapter
 
 Click a chapter and it is on the board, turned to the book's colour.
-Everything the Analysis page offers for a game is there for the line: the **Reference** tab with how often each move is played from
+Everything Boards offers for a game is there for the line: the **Reference** tab with how often each move is played from
 the position, the **Engine** panel with the evaluation and lines, the move
 list with the chapter's variations and comments (a ⋔ marks a move where
 alternatives branch off).

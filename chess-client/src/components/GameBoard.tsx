@@ -964,16 +964,16 @@ export default function GameBoard({ game, pgn: directPgn, moveSequence, onBackTo
     const d = studyDetailRef.current;
     if (chapter || !d || d.id !== game.id || studyAskedRef.current.has(d.id)) return;
     const ask = d.study_stage === "analyse"
-      ? { q: "Mark this game as analysed by yourself on the Study board?", stage: "analysed" as const }
+      ? { q: "Mark this game as analysed by yourself on the Analysis page?", stage: "analysed" as const }
       : d.study_stage === "comments"
-      ? { q: `Are the training's comments${d.study?.trainer ? ` (${d.study.trainer})` : ""} all in? The game then goes to Done on the Study board.`, stage: "done" as const }
+      ? { q: `Are the training's comments${d.study?.trainer ? ` (${d.study.trainer})` : ""} all in? The game then goes to Done on the Analysis page.`, stage: "done" as const }
       : null;
     if (!ask) return;
     studyAskedRef.current.add(d.id);
     if (!window.confirm(ask.q)) return;
     void setStudy(d.id, { stage: ask.stage })
       .then(() => setDetailReloadKey((k) => k + 1))
-      .catch((e) => setError(`Not moved on the Study board: ${e instanceof Error ? e.message : String(e)}`));
+      .catch((e) => setError(`Not moved on the Analysis page: ${e instanceof Error ? e.message : String(e)}`));
   };
   const movesEditor = useMovesEditor({
     gameId: game.id,

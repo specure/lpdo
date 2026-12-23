@@ -3163,7 +3163,7 @@ async fn study_set_handler(
 async fn study_remove_handler(State(state): State<AppState>, AxumPath(id): AxumPath<u32>) -> ApiResult<serde_json::Value> {
     state.writer.run(move |conn| {
         crate::study::remove(conn, id).map_err(db_err)?;
-        Ok(msg(format!("Game {id} taken off the Study board.")))
+        Ok(msg(format!("Game {id} taken off the Analysis page.")))
     }).await
 }
 
