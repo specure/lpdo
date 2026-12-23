@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Phone trainer: favourite books** — ☆ beside a book's Study makes it a
+  favourite; **★ Favourites only**, beside White / Both / Black, shows only
+  those books. Kept on the phone until turned off.
 - **Phone trainer: a position evaluated on the server** — in the drill's
   **Engine** tab, a position without Stockfish's evaluation (the end of a
   stretch being learnt, say) has **Evaluate on the server**: the server's

@@ -407,7 +407,9 @@ says so: "Changed: the book now plays 14.Qxc7 here — you knew 14.Rxb4."
 The trainer opens on your books — White's, Black's or both — each with its
 **Study**; tap one for its chapters, in the book's order. **☆** makes a
 chapter a favourite: **★ Favourites**, above the books, lists them from
-every book.
+every book. The same **☆** beside a book's **Study** makes the book a
+favourite, and **★ Favourites only**, beside White / Both / Black, shows just
+those books.
 
 ## Studying a book
 
