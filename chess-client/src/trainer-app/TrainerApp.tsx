@@ -15,7 +15,7 @@ import StudyRun, { type StudyChapter } from "../trainer/StudyRun";
 import DrillSettings from "../trainer/DrillSettings";
 import ScanView from "./ScanView";
 import ServerView from "./ServerView";
-import { cardStore, deleteChapter, keepData, listChapters, loadPrefs, saveChapter, savePrefs, type Prefs } from "./db";
+import { cardStore, DEFAULT_PREFS, deleteChapter, keepData, listChapters, loadPrefs, saveChapter, savePrefs, type Prefs } from "./db";
 import { setChapterActive, conflictMap, evaluateOnServer, loadLink, promoteOnServer, loadSyncState, saveLink, shareSettingsFromPhone, sync, syncingCardStore, type Link, type SyncState } from "./sync";
 
 const syncedAt = (iso: string | null) => {
@@ -89,6 +89,9 @@ export default function TrainerApp() {
   const toggleFavourite = (id: number) => changePrefs({
     favourites: prefs?.favourites.includes(id) ? prefs.favourites.filter((f) => f !== id) : [...(prefs?.favourites ?? []), id],
   });
+  const toggleFavouriteBook = (key: string) => changePrefs({
+    favouriteBooks: prefs?.favouriteBooks.includes(key) ? prefs.favouriteBooks.filter((f) => f !== key) : [...(prefs?.favouriteBooks ?? []), key],
+  });
   const file = useRef<HTMLInputElement>(null);
 
   const load = async () => {
@@ -120,7 +123,7 @@ export default function TrainerApp() {
     keepData();
     shareSettingsFromPhone();
     void load().catch((e) => setNote({ text: String(e), error: true }));
-    void loadPrefs().then(setPrefs).catch(() => setPrefs({ favourites: [], favouritesOnly: false, color: "both" }));
+    void loadPrefs().then(setPrefs).catch(() => setPrefs(DEFAULT_PREFS));
     void (async () => {
       const l = await loadLink();
       setLink(l);
@@ -292,7 +295,11 @@ export default function TrainerApp() {
   }
   const favourites = new Set(prefs?.favourites ?? []);
   // The books as the setting shows them: one colour's, or both.
-  const books = byBook((chapters ?? []).filter((c) => !prefs || prefs.color === "both" || c.book.color === prefs.color));
+  // and of those, only the favourite books, where so chosen.
+  const favouriteBooks = new Set(prefs?.favouriteBooks ?? []);
+  const favouriteBooksOnly = !!prefs?.favouriteBooksOnly;
+  const coloured = byBook((chapters ?? []).filter((c) => !prefs || prefs.color === "both" || c.book.color === prefs.color));
+  const books = favouriteBooksOnly ? coloured.filter((b) => favouriteBooks.has(bookKey(b.book, b.color))) : coloured;
   const favouriteChapters = (chapters ?? []).filter((c) => favourites.has(c.chapter.id));
   // A book's chapters: only the favourites, where so chosen (not while they
   // are being managed — every chapter is ticked in or out there).
@@ -494,6 +501,10 @@ export default function TrainerApp() {
                   </button>
                 ))}
               </div>
+              <button onClick={() => changePrefs({ favouriteBooksOnly: !favouriteBooksOnly })} aria-pressed={favouriteBooksOnly}
+                className={`${chip} ${favouriteBooksOnly ? "bg-secondary-container text-on-secondary-container" : "border border-outline/60 text-on-surface-variant"}`}>
+                <span className={favouriteBooksOnly ? "text-warning" : ""}>★</span> Favourites only
+              </button>
               <span className="flex-1" />
               {/* What was studied, today and the last 30 days. */}
               <button onClick={() => setLogOpen(true)} className={`${chip} text-primary active:bg-primary/8`}>Log</button>
@@ -540,13 +551,28 @@ export default function TrainerApp() {
                     })()}
                   </button>
                   {studyButton(book, color)}
+                  {(() => {
+                    const k = bookKey(book, color);
+                    const fav = favouriteBooks.has(k);
+                    return (
+                      <button onClick={() => toggleFavouriteBook(k)} aria-pressed={fav}
+                        aria-label={fav ? `Remove ${book} from the favourites` : `Make ${book} a favourite`}
+                        className={`shrink-0 w-10 h-10 -mr-1 rounded-full text-title-md active:bg-on-surface/8 ${fav ? "text-warning" : "text-on-surface-variant"}`}>
+                        {fav ? "★" : "☆"}
+                      </button>
+                    );
+                  })()}
                 </li>
               );
             })}
           </ul>
-          {books.length === 0 && (
+          {books.length === 0 && (favouriteBooksOnly && coloured.length > 0 ? (
+            <p className="p-4 text-body-md text-on-surface-variant">
+              No favourite books{prefs?.color === "both" ? "" : ` for ${prefs?.color === "white" ? "White" : "Black"}`} yet. Turn ★ Favourites only off, and tap ☆ on the books you want here.
+            </p>
+          ) : (
             <p className="p-4 text-body-md text-on-surface-variant">No books for {prefs?.color === "white" ? "White" : "Black"} on this phone.</p>
-          )}
+          ))}
         </>)}
       </main>
       <footer className="px-4 py-3 text-label-sm text-on-surface-variant">

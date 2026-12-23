@@ -70,13 +70,16 @@ export const cardStore: CardStore = {
 };
 
 /** The list's settings: the favourite chapters (by id), only those shown,
- *  and which colour's books. */
+ *  the favourite books (by name and colour), only those shown, and which
+ *  colour's books. */
 export interface Prefs {
   favourites: number[];
   favouritesOnly: boolean;
+  favouriteBooks: string[];
+  favouriteBooksOnly: boolean;
   color: "white" | "black" | "both";
 }
-const DEFAULT_PREFS: Prefs = { favourites: [], favouritesOnly: false, color: "both" };
+export const DEFAULT_PREFS: Prefs = { favourites: [], favouritesOnly: false, favouriteBooks: [], favouriteBooksOnly: false, color: "both" };
 
 /** The cards replaced by these — the server's, after a sync. In one
  *  transaction: the drill never sees half of them. */
