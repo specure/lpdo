@@ -464,7 +464,7 @@ export default function HomeEmptyState({
             tone="secondary"
             icon={<IconChart />}
             iconHoverClass="group-hover:-translate-y-0.5 group-hover:scale-110"
-            title="Analysis board"
+            title="Boards"
             description="The games you opened, on the board with the engines."
             onClick={onOpenAnalysis}
             delayMs={240}

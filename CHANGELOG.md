@@ -8,6 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Analysis page** — a new **Analysis** page follows your own games through an
+  analysis, as cards in five columns:
+  - **To analyse**;
+  - **Analysed myself**;
+  - **Scheduled**: the training's date and the trainer, grouped by training;
+  - **Add comments**: the training's day has come;
+  - **Done**: the last 30 days.
+
+  Games come onto it from My games (**Add to analysis** in the More menu, or
+  in Details). Cards move by dragging or with their own buttons, and a click
+  opens the game in Boards. Saving comments to a game in Add comments offers
+  to finish it. The game lists mark these games (**Analysed** once done) and
+  can filter by them. Details lists a game's steps, and backups keep them as
+  PGN tags. See `docs/analysis-page.md`.
 - **Phone trainer: favourite books** — ☆ beside a book's Study makes it a
   favourite; **★ Favourites only**, beside White / Both / Black, shows only
   those books. Kept on the phone until turned off.
@@ -63,6 +77,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   book's moves is reviewed, its line, as one tapped in the Tree tab.
 
 ### Changed
+- **The Analysis page is now Boards** — the page of the games opened on the
+  board, with its menu entries: **Open in Boards**, **Open the 3 selected in
+  Boards**. The name Analysis now belongs to the new page of one's games
+  being analysed.
 - **A book's Review is now Study, in rounds** — **Study** on a book (on the
   phone and on the computer) drills its active chapters as one, round by
   round: up to three times **New a day** of your moves due (45 at 15 a day),

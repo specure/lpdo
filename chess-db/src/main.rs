@@ -31,6 +31,7 @@ mod scheduler;
 mod search;
 mod sources;
 mod serve;
+mod study;
 mod service;
 mod twic;
 
@@ -1133,14 +1134,30 @@ pub(crate) fn build_backup_zip(
     // (dashed) VARCHAR, so a lexical sort is chronological; NULLS FIRST puts
     // games with no date at the top. `g.id` breaks ties for a deterministic
     // order. Skip soft-deleted games and any row missing its PGN blob.
+    // A game on the Study board carries its study as tags of its own, which
+    // an import takes back (study::adopt_tags).
     let mut stmt = conn.prepare(
-        "SELECT g.pgn FROM games g
+        "SELECT g.pgn, s.added_at, s.analysed_at, s.training_date, s.trainer, s.done_at
+         FROM games g
          JOIN game_collections gc ON gc.game_id = g.id
+         LEFT JOIN game_study s ON s.game_id = g.id
          WHERE gc.collection_id = ? AND g.deleted_at IS NULL AND g.pgn IS NOT NULL
          ORDER BY g.date ASC NULLS FIRST, g.id",
     )?;
     let pgns: Vec<String> = stmt
-        .query_map(duckdb::params![collection_id], |r| r.get::<_, String>(0))?
+        .query_map(duckdb::params![collection_id], |r| {
+            let pgn: String = r.get(0)?;
+            Ok(match r.get::<_, Option<String>>(1)? {
+                Some(added_at) => study::with_tags(&pgn, &study::Study {
+                    added_at,
+                    analysed_at: r.get(2)?,
+                    training_date: r.get(3)?,
+                    trainer: r.get(4)?,
+                    done_at: r.get(5)?,
+                }),
+                None => pgn,
+            })
+        })?
         .collect::<std::result::Result<_, _>>()?;
 
     if pgns.is_empty() {
@@ -1189,10 +1206,11 @@ pub(crate) fn build_backup_zip(
 /// it, which costs one backup more, never one less.
 pub(crate) fn collection_signature(conn: &duckdb::Connection, collection: &str) -> Result<String> {
     let (n, h): (i64, Option<String>) = conn.query_row(
-        "SELECT count(*), CAST(bit_xor(hash(g.id, g.pgn)) AS VARCHAR)
+        "SELECT count(*), CAST(bit_xor(hash(g.id, g.pgn, s.added_at, s.analysed_at, s.training_date, s.trainer, s.done_at)) AS VARCHAR)
          FROM games g
          JOIN game_collections gc ON gc.game_id = g.id
          JOIN collections c ON c.id = gc.collection_id
+         LEFT JOIN game_study s ON s.game_id = g.id
          WHERE c.name = ? AND g.deleted_at IS NULL AND g.pgn IS NOT NULL",
         duckdb::params![collection],
         |r| Ok((r.get(0)?, r.get(1)?)),
@@ -2273,6 +2291,8 @@ async fn main() -> Result<()> {
                         "DELETE FROM positions
                             WHERE game_id IN (SELECT id FROM games WHERE deleted_at IS NOT NULL);
                          DELETE FROM game_collections
+                            WHERE game_id IN (SELECT id FROM games WHERE deleted_at IS NOT NULL);
+                         DELETE FROM game_study
                             WHERE game_id IN (SELECT id FROM games WHERE deleted_at IS NOT NULL);
                          DELETE FROM games WHERE deleted_at IS NOT NULL;"
                     )?;

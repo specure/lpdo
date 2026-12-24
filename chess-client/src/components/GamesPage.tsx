@@ -15,6 +15,7 @@ import { useGamePgn } from "../lib/useGamePgn";
 import { EMPTY_PLAYER_VIEW, loadPlayerViewState, savePlayerViewState } from "../lib/playerViewState";
 import { useArrowToggles, type CombinedMove } from "./HintArrows";
 import { useShowEngineGames } from "../lib/engineGames";
+import { STUDY_CHANGED, addToStudy, getStudyBoard, stageMark, type Stage } from "../lib/study";
 
 // The Games page: a DB-wide analysis layout with every panel visible at once
 // (#219). Six areas — A main position board, B opening-explorer moves, C engine
@@ -101,6 +102,19 @@ export default function GamesPage({ scopePublicOnly, scopeCollectionId, scopeInc
   const [showEngines, setShowEngines] = useShowEngineGames();
   // A time class (#90): "" for all; "none" for games without a time control.
   const [timeClass, setTimeClass] = useState("");
+  // The Study board's games only: "progress" (on it), "analysed" (done).
+  const [studyFilter, setStudyFilter] = useState("");
+  // Each game's place on the Study board, for the list's marks.
+  const [studyMarks, setStudyMarks] = useState<Map<number, Stage>>(new Map());
+  useEffect(() => {
+    let live = true;
+    const load = () => void getStudyBoard(true)
+      .then((b) => { if (live) setStudyMarks(new Map(b.cards.map((c) => [c.id, c.stage]))); })
+      .catch(() => { /* an older server: no marks */ });
+    load();
+    window.addEventListener(STUDY_CHANGED, load);
+    return () => { live = false; window.removeEventListener(STUDY_CHANGED, load); };
+  }, [reloadKey]);
   const playerScoped = player !== undefined;
   // Restore the Games page's last analysed line + filters (once, on mount). Never
   // for the player-scoped view — that always locks to the externally-chosen player.
@@ -227,6 +241,22 @@ export default function GamesPage({ scopePublicOnly, scopeCollectionId, scopeInc
     }
   }
   const n = extras.length + 1;
+  // The selected games not on the Study board yet: put there.
+  const notOnBoard = [selectedGame, ...extras].filter((g): g is GameSummary => !!g && !studyMarks.has(g.id));
+  async function studySelected() {
+    try {
+      const added = await addToStudy(notOnBoard.map((g) => g.id));
+      setExportNote(added === 1 ? "Added to Analysis" : `${added} games added to Analysis`);
+    } catch (e) {
+      setExportNote(`Not added: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  const studyEntries: MenuEntry[] = notOnBoard.length === 0 ? [] : [{
+    label: notOnBoard.length === 1 ? "Add to analysis" : `Add the ${notOnBoard.length} selected to analysis`,
+    onClick: () => void studySelected(),
+    separated: true,
+    title: "Put on the Analysis page, under To analyse",
+  }];
   const selectionEntries = extras.length === 0 ? [] : [
     { label: `Print the ${n} selected…`, onClick: () => void printSelected("print") },
     { label: `Export the ${n} selected as PDF…`, onClick: () => void printSelected("save") },
@@ -236,13 +266,13 @@ export default function GamesPage({ scopePublicOnly, scopeCollectionId, scopeInc
   // double-click in the list do it too).
   const openEntries: MenuEntry[] = !selectedGame || !onOpenInAnalysis ? [] : [
     extras.length
-      ? { label: `Open the ${extras.length + 1} selected in Analysis`, onClick: () => void openInAnalysis([selectedGame, ...extras]),
-          title: "Open the selected games on the editable Analysis board, this one first" }
-      : { label: "Open in Analysis", onClick: () => void openInAnalysis([selectedGame]),
-          title: "Open this game on the editable Analysis board (Enter). Ctrl-click other games in the list to open several at once." },
+      ? { label: `Open the ${extras.length + 1} selected in Boards`, onClick: () => void openInAnalysis([selectedGame, ...extras]),
+          title: "Open the selected games in Boards, where they can be edited, this one first" }
+      : { label: "Open in Boards", onClick: () => void openInAnalysis([selectedGame]),
+          title: "Open this game in Boards, where it can be edited (Enter). Ctrl-click other games in the list to open several at once." },
     ...(onOpenManyInAnalysis && !extras.length && games.length > 1 && games.length <= (analysisCapacity ?? 0) && !loading
-      ? [{ label: `Open all ${games.length} in Analysis`, onClick: () => void openInAnalysis([selectedGame, ...games.filter((g) => g.id !== selectedGame.id)]),
-           title: "Open every game in the list on the Analysis board, this one first" }]
+      ? [{ label: `Open all ${games.length} in Boards`, onClick: () => void openInAnalysis([selectedGame, ...games.filter((g) => g.id !== selectedGame.id)]),
+           title: "Open every game in the list in Boards, this one first" }]
       : []),
   ];
   async function openInAnalysis(list: GameSummary[]) {
@@ -250,7 +280,7 @@ export default function GamesPage({ scopePublicOnly, scopeCollectionId, scopeInc
     const left = await onOpenManyInAnalysis(list);
     if (left > 0) {
       setAnalysisNote(
-        `${left === list.length ? "These games do" : `${left} of these games do`} not fit: the Analysis board holds ${analysisCapacity ?? "only so many"} games at once. Close some there first.`,
+        `${left === list.length ? "These games do" : `${left} of these games do`} not fit: Boards holds ${analysisCapacity ?? "only so many"} games at once. Close some there first.`,
       );
     }
   }
@@ -350,6 +380,7 @@ export default function GamesPage({ scopePublicOnly, scopeCollectionId, scopeInc
     if (scopeIncludeDeleted) params.set("include_deleted", "true");
     if (!showEngines) params.set("exclude_engines", "true");
     if (timeClass) params.set("time_class", timeClass);
+    if (studyFilter) params.set("study", studyFilter);
     return params;
   }
 
@@ -385,7 +416,7 @@ export default function GamesPage({ scopePublicOnly, scopeCollectionId, scopeInc
         if (token === queryToken.current) { setError(e instanceof Error ? e.message : "Failed to load games"); setLoading(false); }
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p1?.id, p1Color, p2?.id, p2Color, event, dateFrom, dateTo, firstMovesStr, scopePublicOnly, scopeCollectionId, scopeIncludeDeleted, reloadKey, showEngines, timeClass]);
+  }, [p1?.id, p1Color, p2?.id, p2Color, event, dateFrom, dateTo, firstMovesStr, scopePublicOnly, scopeCollectionId, scopeIncludeDeleted, reloadKey, showEngines, timeClass, studyFilter]);
 
   function loadMore() {
     if (loading || loadingMore || total === null || games.length >= total || moreFrom.current === games.length) return;
@@ -626,10 +657,20 @@ export default function GamesPage({ scopePublicOnly, scopeCollectionId, scopeInc
                 <option value="none">No time control</option>
               </select>
             </div>
+            {/* The Study board's games: on it, or done with (Analysed). */}
+            <div>
+              <div className="text-label-md text-on-surface-variant mb-1.5">Analysis</div>
+              <select value={studyFilter} onChange={(e) => setStudyFilter(e.target.value)} className={`w-full ${textInput} cursor-pointer`}>
+                <option value="">Any</option>
+                <option value="progress">On the Analysis page</option>
+                <option value="analysed">Analysed</option>
+                <option value="any">Ever on the Analysis page</option>
+              </select>
+            </div>
             {/* Engine games (#296) — the same switch as on Analysis and the
                 Players list: off, they count nowhere. */}
             <label className="flex items-center gap-2 text-body-sm text-on-surface cursor-pointer"
-              title="TCEC and the like, games rated above any human, and BOT-titled players. Off, they are left out of the games and the move statistics, here and on Analysis.">
+              title="TCEC and the like, games rated above any human, and BOT-titled players. Off, they are left out of the games and the move statistics, here and in Boards.">
               <input type="checkbox" checked={showEngines} onChange={(e) => setShowEngines(e.target.checked)} className="accent-primary" />
               <span>Include engine games</span>
             </label>
@@ -842,7 +883,7 @@ export default function GamesPage({ scopePublicOnly, scopeCollectionId, scopeInc
                                 if (!onOpenInAnalysis || e.ctrlKey || e.metaKey || e.shiftKey) return;
                                 void openInAnalysis([game]);
                               }}
-                              title="Double-click or Enter opens the game in Analysis. Ctrl-click or Shift-click selects several."
+                              title="Double-click or Enter opens the game in Boards. Ctrl-click or Shift-click selects several."
                               style={{ display: "grid", gridTemplateColumns: gridCols }}
                               className={`w-full items-baseline text-body-sm text-left transition-colors duration-short3 ease-standard ${
                                 selected ? "bg-secondary-container text-on-secondary-container" : "text-on-surface hover:bg-on-surface/8 active:bg-on-surface/12"
@@ -853,7 +894,13 @@ export default function GamesPage({ scopePublicOnly, scopeCollectionId, scopeInc
                               <span className="px-3 py-1.5 truncate tabular-nums">{game.result ? (game.result === "1/2-1/2" ? "½-½" : game.result) : ""}</span>
                               <span className={`px-3 py-1.5 truncate tabular-nums ${subText}`}>{displayDate(game.date)}</span>
                               <span className={`px-3 py-1.5 truncate tabular-nums ${subText}`}>{displayRound(game.round)}</span>
-                              <span className={`px-3 py-1.5 truncate ${subText}`}>{game.event ?? ""}</span>
+                              <span className={`px-3 py-1.5 truncate ${subText}`}>
+                                {studyMarks.has(game.id) && (
+                                  <span className={`mr-1.5 px-1.5 rounded-full text-label-sm border ${studyMarks.get(game.id) === "done" ? "border-success/60 text-success" : "border-primary/60 text-primary"}`}
+                                    title={`Analysis: ${stageMark(studyMarks.get(game.id)!)}`}>{stageMark(studyMarks.get(game.id)!)}</span>
+                                )}
+                                {game.event ?? ""}
+                              </span>
                             </button>
                           );
                         })}
@@ -872,7 +919,7 @@ export default function GamesPage({ scopePublicOnly, scopeCollectionId, scopeInc
                       setPly={setSelectedPly}
                       onReload={() => setGameReloadKey((k) => k + 1)}
                       openEntries={openEntries}
-                      menuExtras={selectionEntries}
+                      menuExtras={[...selectionEntries, ...studyEntries]}
                       // One game: the board's own entries. Several: the
                       // "N selected" ones in menuExtras take over.
                       onExportPgn={extras.length === 0 ? () => void exportSelectedPgn() : undefined}

@@ -201,7 +201,7 @@ export default function RecentGamesPage({ onOpenChapter, onOpenGame }: Props) {
               const cell = "px-2 py-1.5";
               const toGame = {
                 onClick: (e: React.MouseEvent) => { e.stopPropagation(); void onOpenGame([summary(g)]); },
-                title: "The game on the Analysis board",
+                title: "The game in Boards",
               };
               const game = (
                 <>

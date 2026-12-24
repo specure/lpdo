@@ -14,6 +14,8 @@ import { ensureMoveNumbers, parseBlockTags } from "../lib/pgnEditor";
 import { useJobProgress } from "../hooks/useJobProgress";
 import EditDbHeadersModal from "./EditDbHeadersModal";
 import CollectionPicker from "./CollectionPicker";
+import StudySection from "./study/StudySection";
+import { setStudy } from "../lib/study";
 import {
   useMovesEditor,
   MovesEditorMoveList,
@@ -836,6 +838,8 @@ export function DetailsPanel({
         </button>
       </div>
 
+      <StudySection detail={detail} onChanged={onDetailChanged} />
+
       {sorted.length === 0 ? (
         <div className="text-body-sm text-on-surface-variant">No PGN headers available.</div>
       ) : (
@@ -950,6 +954,27 @@ export default function GameBoard({ game, pgn: directPgn, moveSequence, onBackTo
 
   // Inline moves editor (state + handlers + overlay UI live in MovesEditor.tsx)
   const pendingFocusIndexRef = useRef<number | null>(null);
+  // A game on the Study board, its moves or comments saved: moved on, if one
+  // says so — To analyse → Analysed myself; Add comments (its training has
+  // been) → Done. Asked once a game, while the app is open.
+  const studyDetailRef = useRef(detail);
+  studyDetailRef.current = detail;
+  const studyAskedRef = useRef<Set<number>>(new Set());
+  const offerStudyStep = () => {
+    const d = studyDetailRef.current;
+    if (chapter || !d || d.id !== game.id || studyAskedRef.current.has(d.id)) return;
+    const ask = d.study_stage === "analyse"
+      ? { q: "Mark this game as analysed by yourself on the Analysis page?", stage: "analysed" as const }
+      : d.study_stage === "comments"
+      ? { q: `Are the training's comments${d.study?.trainer ? ` (${d.study.trainer})` : ""} all in? The game then goes to Done on the Analysis page.`, stage: "done" as const }
+      : null;
+    if (!ask) return;
+    studyAskedRef.current.add(d.id);
+    if (!window.confirm(ask.q)) return;
+    void setStudy(d.id, { stage: ask.stage })
+      .then(() => setDetailReloadKey((k) => k + 1))
+      .catch((e) => setError(`Not moved on the Analysis page: ${e instanceof Error ? e.message : String(e)}`));
+  };
   const movesEditor = useMovesEditor({
     gameId: game.id,
     save: chapter ? chapter.save : undefined,
@@ -957,6 +982,7 @@ export default function GameBoard({ game, pgn: directPgn, moveSequence, onBackTo
       pendingFocusIndexRef.current = focusIndex;
       setDetailReloadKey((k) => k + 1);
       onGameMutated?.();
+      offerStudyStep();
     },
   });
 

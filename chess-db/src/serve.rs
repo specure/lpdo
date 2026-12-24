@@ -196,6 +196,10 @@ pub struct GameDetail {
     pub collections: Vec<String>,
     /// ISO timestamp when this game was soft-deleted; NULL = alive.
     pub deleted_at: Option<String>,
+    /// Its place on the Study board, if it has been there.
+    pub study: Option<crate::study::Study>,
+    /// That place's column (study::Study::stage).
+    pub study_stage: Option<&'static str>,
 }
 
 
@@ -329,6 +333,9 @@ struct GamesQuery {
     /// A time class (bullet, blitz, rapid, classical, correspondence), or
     /// "none" for games without a time control; several with commas (#90).
     time_class: Option<String>,
+    /// The Study board's games: "analysed" (done), "progress" (on the
+    /// board, not done) or "any".
+    study: Option<String>,
     /// Include soft-deleted games in the result (default: false).
     #[serde(default)]
     include_deleted: bool,
@@ -455,6 +462,8 @@ fn build_games_sql(
     collection_id: Option<i32>,
     visibility: Option<&str>,
     time_class: Option<&str>,
+    // The Study board's: "analysed", "progress" or "any" (study::games_filter).
+    study: Option<&str>,
     include_deleted: bool,
     include_pgn: bool,
     count: bool,
@@ -470,6 +479,8 @@ fn build_games_sql(
         None => String::new(),
         Some(c) => crate::accounts::Filter::parse(None, Some(c)).map(|f| f.sql()).unwrap_or_else(|_| " AND FALSE".to_string()),
     };
+    // The Study board's filter rides along with it (no parameters).
+    let class_filter = format!("{class_filter} {}", crate::study::games_filter(study));
 
     // Rating order puts the strongest games first; the date order breaks ties
     // and still applies to the games with no rating, which sort last.
@@ -1068,7 +1079,7 @@ async fn games_handler(
             q.event.as_deref(), q.eco.as_deref(), q.first_moves.as_deref(),
             q.from.as_deref(), q.to.as_deref(),
             fen_hash,
-            collection_id, q.visibility.as_deref(), q.time_class.as_deref(),
+            collection_id, q.visibility.as_deref(), q.time_class.as_deref(), q.study.as_deref(),
             q.include_deleted,
             q.pgn, q.count, q.exclude_engines, q.sort.as_deref(), q.limit, q.offset,
         );
@@ -1131,6 +1142,8 @@ async fn game_by_id_handler(
                 visibility: row.get(13)?,
                 collections: Vec::new(),
                 deleted_at: row.get(14)?,
+                study: None,
+                study_stage: None,
             })
         }).map_err(|e| (StatusCode::NOT_FOUND, e.to_string()))?;
 
@@ -1141,6 +1154,8 @@ async fn game_by_id_handler(
         ).map_err(db_err)?;
         let rows = cstmt.query_map(duckdb::params![id], |r| r.get::<_, String>(0)).map_err(db_err)?;
         detail.collections = rows.filter_map(|r| r.ok()).collect();
+        detail.study = crate::study::of_game(conn, id).map_err(db_err)?;
+        detail.study_stage = detail.study.as_ref().map(|s| s.stage(&crate::study::today()));
 
         Ok(Json(detail))
     }).await
@@ -3109,6 +3124,49 @@ async fn set_moves_handler(
 #[derive(Deserialize)]
 struct HeadersBody { tags: serde_json::Value }
 
+// ── The Study board (study.rs) ───────────────────────────────────────────────
+
+#[derive(Deserialize)]
+struct StudyQuery {
+    /// Every game ever on the board, not only the last 30 days' done.
+    #[serde(default)]
+    all: bool,
+}
+
+/// The board: its cards, the trainers named so far, and today (the server's,
+/// which the columns follow).
+async fn study_board_handler(State(state): State<AppState>, Query(q): Query<StudyQuery>) -> ApiResult<serde_json::Value> {
+    state.reads.run(move |conn| {
+        let today = crate::study::today();
+        let cards = crate::study::board(conn, q.all, &today).map_err(db_err)?;
+        let trainers = crate::study::trainers(conn).map_err(db_err)?;
+        Ok(Json(serde_json::json!({ "cards": cards, "trainers": trainers, "today": today, "done_days": crate::study::DONE_DAYS })))
+    }).await
+}
+
+/// A game put on the board, or moved on it.
+async fn study_set_handler(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<u32>,
+    Json(body): Json<crate::study::Move>,
+) -> ApiResult<serde_json::Value> {
+    state.writer.run(move |conn| {
+        let today = crate::study::today();
+        let s = crate::study::set(conn, id, &body, &today)
+            .map_err(|e| (StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+        let stage = s.stage(&today);
+        Ok(Json(serde_json::json!({ "study": s, "stage": stage })))
+    }).await
+}
+
+/// A game taken off the board.
+async fn study_remove_handler(State(state): State<AppState>, AxumPath(id): AxumPath<u32>) -> ApiResult<serde_json::Value> {
+    state.writer.run(move |conn| {
+        crate::study::remove(conn, id).map_err(db_err)?;
+        Ok(msg(format!("Game {id} taken off the Analysis page.")))
+    }).await
+}
+
 async fn set_headers_handler(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<u32>,
@@ -3149,6 +3207,8 @@ async fn purge_handler(State(state): State<AppState>) -> ApiResult<serde_json::V
             "DELETE FROM positions
                 WHERE game_id IN (SELECT id FROM games WHERE deleted_at IS NOT NULL);
              DELETE FROM game_collections
+                WHERE game_id IN (SELECT id FROM games WHERE deleted_at IS NOT NULL);
+             DELETE FROM game_study
                 WHERE game_id IN (SELECT id FROM games WHERE deleted_at IS NOT NULL);
              DELETE FROM games WHERE deleted_at IS NOT NULL;",
         ).map_err(db_err)?;
@@ -3332,6 +3392,8 @@ pub async fn run(
         .route("/games/{id}/collections/remove",       post(remove_collection_handler))
         .route("/games/{id}/moves",                    post(set_moves_handler))
         .route("/games/{id}/headers",                  post(set_headers_handler))
+        .route("/games/{id}/study",                    put(study_set_handler).delete(study_remove_handler))
+        .route("/study",                               get(study_board_handler))
         .route("/players/{id}/fide-id",                post(set_fide_id_handler))
         .route("/purge",                               post(purge_handler))
         // First-run setup pipeline (#40 C4): start the fast import→prepare queue,
@@ -3533,7 +3595,7 @@ mod games_sql_tests {
             None, None, player_id, Some(color), opponent, opponent_id,
             None, None, None, None, // white/black + fide
             None, None, None, None, None, // event, eco, first_moves, from, to
-            None, None, None, None, // fen_hash, collection_id, visibility, time_class
+            None, None, None, None, None, // fen_hash, collection_id, visibility, time_class, study
             false, false, false, false, None, // include_deleted, include_pgn, count, exclude_engines, sort
             100, 0,
         ).0
@@ -3546,7 +3608,7 @@ mod games_sql_tests {
             None, None, Some(1), Some("any"), None, None,
             None, None, None, None,
             None, None, None, None, None,
-            Some(42), None, None, None,
+            Some(42), None, None, None, None,
             false, false, false, false, sort,
             100, 0,
         ).0
