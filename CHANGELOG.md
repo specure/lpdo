@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to finish it. The game lists mark these games (**Analysed** once done) and
   can filter by them. Details lists a game's steps, and backups keep them as
   PGN tags. See `docs/analysis-page.md`.
+- **Phone trainer: favourite books** — ☆ beside a book's Study makes it a
+  favourite; **★ Favourites only**, beside White / Both / Black, shows only
+  those books. Kept on the phone until turned off.
 - **Phone trainer: a position evaluated on the server** — in the drill's
   **Engine** tab, a position without Stockfish's evaluation (the end of a
   stretch being learnt, say) has **Evaluate on the server**: the server's
@@ -44,8 +47,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the chapters left out of the active repertoire are listed too, greyed, in
   the book's order, with their moves: tick one to take it in, and the sync brings it. Untick a chapter
   (an introduction, say) to leave it out: it leaves the phone, and the
-  computer's active repertoire too; what you learnt is kept. The book's row
-  says how many are left out.
+  computer's active repertoire too; what you learnt is kept. The ticks go to
+  the server together on **Done** — one sync, no question at each untick —
+  and **Cancel** drops them. The book's row says how many are left out.
 - **New moves learnt a stretch at a time** — a new move is no longer shown
   alone: its stretch of the line (your moves on to the next position where
   the opponent has more than one reply, at most 6 of yours) opens in

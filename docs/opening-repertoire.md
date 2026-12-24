@@ -395,7 +395,8 @@ Then the trainer syncs when it opens, after each drill or review, and on
   stay as they are. In a book, **Manage chapters** (above its chapters; **Done**
   to end) lists its chapters left out too, greyed, among the others: a tick takes one in (on the computer too) and the sync brings
   it; unticking a chapter leaves it out — an introduction, say — and it
-  leaves the phone, what you learnt kept;
+  leaves the phone, what you learnt kept. The ticks are sent to the server
+  together on **Done**, then one sync (**Cancel** drops them);
 - the drill's settings (**Lines**, **Cut rare ends**, **New a day**) are one
   for the phone and the computer;
 - each book has its **Study** here too.
@@ -407,7 +408,9 @@ says so: "Changed: the book now plays 14.Qxc7 here — you knew 14.Rxb4."
 The trainer opens on your books — White's, Black's or both — each with its
 **Study**; tap one for its chapters, in the book's order. **☆** makes a
 chapter a favourite: **★ Favourites**, above the books, lists them from
-every book.
+every book. The same **☆** beside a book's **Study** makes the book a
+favourite, and **★ Favourites only**, beside White / Both / Black, shows just
+those books.
 
 ## Studying a book
 
