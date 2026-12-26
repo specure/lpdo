@@ -291,8 +291,7 @@ Each round of a book's **Study** begins with up to 10 of them, the longest
 in the backlog first, whether due or not — in two steps. **Look**: each
 move's position with the book's move as a green arrow and the move you keep
 playing there as a red one; you play the book's move — it is played on the
-board, and half a second later the next one comes (**Skip to the test**
-goes straight on). ⏮ ◀ ▶ ⏭ (and ← → on the desktop) step through the whole
+board, and half a second later the next one comes. ⏮ ◀ ▶ ⏭ (and ← → on the desktop) step through the whole
 line, from the start past the move to the end of the chapter's main
 continuation, the tabs following; **Back to the move** returns to it. The
 look step has the drill's tabs — **Line**, **Tree**, **Comments**,

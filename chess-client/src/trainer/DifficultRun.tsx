@@ -518,9 +518,6 @@ export default function DifficultRun({ items, label, store, conflicts, log, onDo
               {phase === "look" && (<>
                 {habit(shown) && <div className="text-tertiary">{habit(shown)}</div>}
                 {othersText && <div className="text-on-surface-variant">Your other books here: {othersText}. Asked: this chapter's move.</div>}
-                <div className="flex gap-2">
-                  <button onClick={startTest} className={`${pill} border border-outline/60 text-on-surface-variant hover:bg-on-surface/8`}>Skip to the test</button>
-                </div>
               </>)}
               {note && <div className={note.tone === "good" ? "text-success" : note.tone === "bad" ? "text-on-surface" : "text-on-surface-variant"}>{note.text}</div>}
               {/* The tabs in the look and review steps; the test asks from memory. */}
