@@ -57,9 +57,9 @@ interface Props {
     onNext?: (done: { reviewed: number; fresh: number }) => void; nextLabel?: string; outside?: number;
     /** The round: which, what its steps before this one did, the moves due
      *  it asks and the new ones it takes (Infinity: no limit). */
-    round?: { n: number; reviewed: number; fresh: number; reviews: number; news: number; chapter?: { n: number; of: number } };
+    round?: { n: number; reviewed: number; fresh: number; reviews: number; news: number; chapter?: { n: number; of: number }; difficult?: { cleared: number; missed: number } };
     /** The book's moves due and new (on the drill's lines), as the cards stand. */
-    book?: (cards: Record<string, Card>) => { due: number; fresh: number };
+    book?: (cards: Record<string, Card>) => { due: number; fresh: number; hard?: number };
   };
   /** Where one's books disagree on one's move, by position (its hash, as in
    *  a card's key): another book's move played here is a miss all the same,
@@ -730,7 +730,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
   const planned = useMemo(() => {
     if (!counts || study) return 0;
     const fresh = perDay === 0 ? counts.fresh : Math.min(counts.fresh, Math.max(0, budget - today.met));
-    return counts.due + fresh;
+    return counts.due + counts.hardDue + fresh;
   }, [cards === null, study]); // eslint-disable-line react-hooks/exhaustive-deps
   /** A new move where one has learnt another of one's own before, in the
    *  same position — the book's move changed: that move, in SAN. */
@@ -1297,14 +1297,17 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
               </div>
               <div className="text-body-sm text-on-surface-variant space-y-1">
                 <div>{s.lines.length} of {s.of} lines · {Math.round(s.coverage * 100)}% of the games</div>
+                {study?.round?.difficult && (
+                  <div>Round {study.round.n}: {study.round.difficult.cleared + study.round.difficult.missed} difficult — {study.round.difficult.cleared} cleared</div>
+                )}
                 {study?.round && (
                   <div className="text-on-surface">
                     Round {study.round.n}: {study.round.reviewed + reviewed.current.size} of {study.round.reviews} reviewed
                     {" · "}{study.round.fresh + taught.current}{Number.isFinite(study.round.news) ? ` of ${study.round.news}` : ""} new
                   </div>
                 )}
-                {study?.book && cards && (() => { const b = study.book(cards); return <div>The book: {b.due} due · {b.fresh} new</div>; })()}
-                {counts && <div>{study ? `This chapter${study.round?.chapter ? ` (${study.round.chapter.n} of ${study.round.chapter.of} to review)` : ""}: ` : ""}{counts.total} moves · {counts.fresh} new · {counts.due} due</div>}
+                {study?.book && cards && (() => { const b = study.book(cards); return <div>The book: {b.due} due · {b.fresh} new{b.hard ? ` · ${b.hard} difficult` : ""}</div>; })()}
+                {counts && <div>{study ? `This chapter${study.round?.chapter ? ` (${study.round.chapter.n} of ${study.round.chapter.of} to review)` : ""}: ` : ""}{counts.total} moves · {counts.fresh} new · {counts.due} due{counts.hard ? ` · ${counts.hard} difficult` : ""}</div>}
                 {study?.outside != null && outsideNote(study.outside, coverage, cut) && (
                   <div className="text-tertiary">{outsideNote(study.outside, coverage, cut)}</div>
                 )}

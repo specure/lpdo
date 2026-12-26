@@ -15,7 +15,6 @@ import StudyRun, { type StudyChapter } from "../trainer/StudyRun";
 import DrillSettings from "../trainer/DrillSettings";
 import ScanView from "./ScanView";
 import ServerView from "./ServerView";
-import DifficultRun, { type DifficultBook } from "../trainer/DifficultRun";
 import { disablePush, loadPush, sendWatch, setBadge, type WatchBook } from "./push";
 import { cardStore, DEFAULT_PREFS, deleteChapter, keepData, listChapters, loadPrefs, saveChapter, savePrefs, type Prefs } from "./db";
 import { setChapterActive, conflictMap, evaluateOnServer, loadLink, promoteOnServer, loadSyncState, saveLink, shareSettingsFromPhone, sync, syncingCardStore, type Link, type SyncState } from "./sync";
@@ -72,8 +71,6 @@ export default function TrainerApp() {
   const [logOpen, setLogOpen] = useState(false);
   // The daily review of a book: its steps.
   const [studying, setStudying] = useState<{ book: string; color: Side; chapters: StudyChapter[]; outside: number } | null>(null);
-  // The Difficult drill: a book's difficult moves, or those of the books shown.
-  const [difficult, setDifficult] = useState<{ title: string; books: DifficultBook[] } | null>(null);
   // The server: linked or not, the last sync, a sync going on (its step).
   const [link, setLink] = useState<Link | null>(null);
   const [syncState, setSyncState] = useState<SyncState | null>(null);
@@ -230,16 +227,16 @@ export default function TrainerApp() {
   // Each book's study: its moves due today (each card once, on the drill's
   // lines) and new, those due only on lines left out, and its chapters.
   const studies = useMemo(() => {
-    const out = new Map<string, { total: number; due: number; fresh: number; outside: number; chapters: StudyChapter[] }>();
+    const out = new Map<string, { total: number; due: number; fresh: number; hard: number; outside: number; chapters: StudyChapter[] }>();
     if (!chapters) return out;
     for (const { book, color, chapters: cs } of byBook(chapters)) {
       const parts = cs.flatMap((c) => figures.get(c.chapter.id)?.review ?? []);
-      const rows = parts.map((r) => ({ id: r.id, name: r.name, due: r.due, fresh: r.fresh }));
-      const { total, due, fresh, outside } = bookReview(parts);
-      out.set(`${book}\u0000${color}`, { total, due, fresh, outside, chapters: rows });
+      const rows = parts.map((r) => ({ id: r.id, name: r.name, due: r.due, fresh: r.fresh, hard: r.hard }));
+      const { total, due, fresh, hard, outside } = bookReview(parts, cards);
+      out.set(`${book}\u0000${color}`, { total, due, fresh, hard, outside, chapters: rows });
     }
     return out;
-  }, [chapters, figures]);
+  }, [chapters, figures, cards]);
   // The review reminder: the books the list shows (its colour, ★ Favourites
   // only), each with the moves the drill asks there — told to the server,
   // which counts those due. And the app's badge, while the app is open: the
@@ -266,16 +263,6 @@ export default function TrainerApp() {
     if (!pushOn || !watched) return;
     void setBadge(watched.filter((b) => b.due >= 45).reduce((s, b) => s + b.due, 0));
   }, [pushOn, watched]);
-  // Each book's difficult moves on the drill's lines, each card once.
-  const hardBy = useMemo(() => {
-    const out = new Map<string, number>();
-    if (!chapters) return out;
-    for (const { book, color, chapters: cs } of byBook(chapters)) {
-      const keys = new Set(cs.flatMap((c) => [...(figures.get(c.chapter.id)?.review.keys ?? [])]));
-      out.set(bookKey(book, color), [...keys].filter((k) => cards?.[k]?.hard).length);
-    }
-    return out;
-  }, [chapters, figures, cards]);
   // The moves of the chapters left out, on the drill's lines as for the others.
   const offTotals = useMemo(() => {
     const out = new Map<number, number>();
@@ -302,7 +289,7 @@ export default function TrainerApp() {
         await saveChapter(c);
       }
     : undefined;
-  const backToList = () => { setDrilling(null); setStudying(null); setDifficult(null); void load(); void runSync(); };
+  const backToList = () => { setDrilling(null); setStudying(null); void load(); void runSync(); };
 
   if (scanning) return <ScanView onDone={scanned} onCancel={stopScan} />;
   if (logOpen) {
@@ -328,15 +315,6 @@ export default function TrainerApp() {
         <DrillView chapter={drilling} store={store} conflicts={conflicts} onClose={backToList} log={drillLog ?? undefined}
           onEvaluate={evaluate && ((node, fen) => evaluate(drilling, node, fen))}
           onPromote={promote && fromServer(drilling) ? (path) => promote(drilling, path) : undefined} />
-      </div>
-    );
-  }
-  if (difficult) {
-    const byId = new Map((chapters ?? []).map((c) => [c.chapter.id, c]));
-    return (
-      <div className={screen}>
-        <DifficultRun title={difficult.title} books={difficult.books} store={store} conflicts={conflicts} onClose={backToList}
-          load={async (id) => { const c = byId.get(id); if (!c) throw new Error("That chapter is no longer on this phone."); return c; }} />
       </div>
     );
   }
@@ -368,35 +346,20 @@ export default function TrainerApp() {
         return b ? { title: b.book, color: b.color, chapters: b.chapters } : null;
       })();
   const chip = "h-8 px-3 rounded-full text-label-md";
-  /** Books as the Difficult drill takes them. */
-  const difficultBooks = (bs: { book: string; color: string; chapters: LpdoChapter[] }[]): DifficultBook[] =>
-    bs.map((b) => ({ book: b.book, color: b.color as Side, chapters: b.chapters.map((c) => ({ id: c.chapter.id, name: c.name })) }));
-  /** The book's Difficult button: its difficult moves (none: not shown). */
-  const difficultButton = (book: string, color: string, cs: LpdoChapter[]) => {
-    const n = hardBy.get(bookKey(book, color)) ?? 0;
-    if (!n) return null;
-    return (
-      <button onClick={(e) => { e.stopPropagation(); setDifficult({ title: book, books: difficultBooks([{ book, color, chapters: cs }]) }); }}
-        aria-label={`Difficult moves: ${n}`}
-        className={`shrink-0 ${chip} border border-outline/60 text-on-surface-variant`}>
-        Difficult · {n}
-      </button>
-    );
-  };
-  /** The book's Study button: its moves due today / new ones to learn. */
+  /** The book's Study button — only where there is something to study:
+   *  difficult moves, moves due or new ones (the figures are on its line). */
   const studyButton = (book: string, color: string) => {
     const r = studies.get(bookKey(book, color));
-    if (!r) return null;
+    if (!r || r.hard + r.due + r.fresh === 0) return null;
     return (
       <button onClick={(e) => { e.stopPropagation(); setStudying({ book, color: color as Side, chapters: r.chapters, outside: r.outside }); }}
-        aria-label={`Study: ${r.due} due, ${r.fresh} new`}
-        className={`shrink-0 ${chip} ${r.due > 0 || r.fresh > 0 ? "bg-secondary-container text-on-secondary-container" : "text-primary"}`}>
-        Study{r.due > 0 || r.fresh > 0 ? ` · ${r.due}/${r.fresh}` : ""}
+        className={`shrink-0 ${chip} bg-secondary-container text-on-secondary-container`}>
+        Study
       </button>
     );
   };
   const chapterRow = (c: LpdoChapter, withBook: boolean) => {
-    const n = figures.get(c.chapter.id)?.n ?? { total: 0, due: 0, fresh: 0 };
+    const n = figures.get(c.chapter.id)?.n ?? { total: 0, due: 0, fresh: 0, hard: 0 };
     const managed = managing && !!link && fromServer(c);
     return (
       <li key={c.chapter.id} className="flex items-center gap-2">
@@ -404,8 +367,8 @@ export default function TrainerApp() {
           <div className="text-body-lg truncate">{c.name}</div>
           {withBook && <div className="text-label-sm text-on-surface-variant truncate">{c.book.name} · as {asColor(c.book.color)}</div>}
           <div className="text-label-md mt-0.5 truncate">
-            {n.due + n.fresh > 0
-              ? <><span className="text-primary">{n.due} due</span> · {n.fresh} new · {n.total} moves</>
+            {n.hard + n.due + n.fresh > 0
+              ? <>{n.hard > 0 && <><span className="text-tertiary">{n.hard} difficult</span> · </>}<span className="text-primary">{n.due} due</span> · {n.fresh} new · {n.total} moves</>
               : <span className="text-success">all {n.total} known</span>}
           </div>
           <div className="text-label-sm text-on-surface-variant truncate">
@@ -512,7 +475,6 @@ export default function TrainerApp() {
                 <span className="text-label-md text-on-surface-variant"> · {studies.get(bookKey(open.title, open.color))!.total} moves</span>
               )}
             </h2>
-            {!managing && open.color && difficultButton(open.title, open.color, open.chapters)}
             {!managing && open.color && studyButton(open.title, open.color)}
           </div>
           {/* Only the favourites shown, or every chapter; the book's chapters
@@ -595,27 +557,11 @@ export default function TrainerApp() {
                 </button>
               </li>
             )}
-            {(() => {
-              // The difficult moves of the books shown, each once.
-              const n = new Set(books.flatMap((b) => b.chapters.flatMap((c) => [...(figures.get(c.chapter.id)?.review.keys ?? [])].filter((k) => cards?.[k]?.hard)))).size;
-              return n > 0 ? (
-                <li>
-                  <button onClick={() => setDifficult({ title: "", books: difficultBooks(books) })} className="w-full text-left px-2 py-3 active:bg-on-surface/8 rounded-md flex items-center gap-2">
-                    <span className="flex-1 min-w-0">
-                      <span className="block text-body-lg">Difficult moves</span>
-                      <span className="block text-label-md text-on-surface-variant">
-                        {n} in the books shown — missed twice after learning; practise them now
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              ) : null;
-            })()}
             {books.map(({ book, color, chapters: cs }) => {
-              // The book's moves, each once however many chapters have it;
-              // what is due and new shows on the Study button.
+              // The book's moves, each once however many chapters have it:
+              // difficult, due and new.
               const r = studies.get(bookKey(book, color));
-              const known = !r || r.due + r.fresh === 0;
+              const known = !r || r.hard + r.due + r.fresh === 0;
               return (
                 <li key={bookKey(book, color)} className="flex items-center gap-2 pr-2">
                   <button onClick={() => setOpenBook(bookKey(book, color))} className="flex-1 min-w-0 text-left px-2 py-3 active:bg-on-surface/8 rounded-md">
@@ -627,8 +573,12 @@ export default function TrainerApp() {
                       {cs.length} {cs.length === 1 ? "chapter" : "chapters"}
                       {(() => { const off = link ? (syncState?.off ?? []).filter((o) => o.book === book && o.color === color).length : 0; return off ? <> ({off} left out)</> : null; })()}
                       {r && <> · {r.total} {r.total === 1 ? "move" : "moves"}</>}
-                      {(hardBy.get(bookKey(book, color)) ?? 0) > 0 && <> · <span className="text-tertiary">{hardBy.get(bookKey(book, color))} difficult</span></>}
-                      {known && <> · <span className="text-success">all known</span></>}
+                    </div>
+                    <div className="text-label-md truncate">
+                      {known ? <span className="text-success">all known</span> : (<>
+                        {r.hard > 0 && <><span className="text-tertiary">{r.hard} difficult</span> · </>}
+                        <span className="text-primary">{r.due} due</span> · {r.fresh} new
+                      </>)}
                     </div>
                     {(() => {
                       const d = studiedToday(book, color);

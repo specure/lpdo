@@ -8,19 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **Difficult moves** — a move missed twice after learning it comes back
-  more often (1, 1, 2, 3, 5, 8, 13 days) until it is right at 13 days, then
-  goes on as a normal move; missed twice again, it is difficult again. Worked
-  out from all your answers, so it starts with your history. Difficult moves
-  come first in a book's Study, and **Difficult · N** (phone and desktop)
-  practises them in batches of 10: look at each (the book's move as a green
-  arrow, the one you keep playing as a red one), then a shuffled test, each
-  in its line — practice, a right answer keeping the schedule, a miss
-  counting. After a batch: review its moves again (with the tabs) and test
-  it again, or go on. Batches completed are skipped when started again the
-  same day. At a miss the move you played is kept:
-  the trainer says how often you played it there. The phone's Log counts
-  them.
+- **Difficult moves** — a move missed three times after learning it goes
+  into the book's backlog of difficult moves, worked out from all your
+  answers (so it starts with your history). Each round of a book's **Study**
+  begins with up to 10 of them, the longest waiting first, due or not: look
+  at each (the book's move as a green arrow, the one you keep playing as a
+  red one, the drill's tabs, the whole line to step through), then a
+  shuffled test, each in its line, the tabs hidden. Right at the first
+  answer clears a move: it starts again as a newly learnt one (1 day, 3, 7…),
+  and two more misses put it back. A miss keeps it in the backlog, for the
+  next round. Then, optionally, review the moves again, and on to the
+  round's 45 moves due (the difficult ones apart) and 15 new ones. At a miss
+  the move you played is kept: the trainer says how often you played it
+  there. The Log counts them; the review reminder does not.
 - **Phone trainer: review reminder** — in **Server**, **Review reminder**
   has the server send a notification when a book the list shows (its colour,
   ★ Favourites only) has 45 or more learnt moves due for review (new moves do
@@ -114,8 +114,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   moves, the position with the most games in the database first, across the
   chapters (never a move before a new move of yours on the way to it; a
   chapter's own drill teaches its new moves in the same order). After a round: enough
-  for today, or **Another round**. The button shows the book's moves due and
-  new ("Study · 23/15"); in a study the Session tab shows the round's
+  for today, or **Another round**. The book's line shows its moves
+  difficult, due and new, and **Study** is there only when there is
+  something to study; in a study the Session tab shows the round's
   progress and the book's totals. A book shows its moves in all, each once (on
   the phone under its name, on the computer beside Study). **Lines**, **Cut rare ends** and **New a day** are
   also set above the books and chapters (on the phone) and above a book's

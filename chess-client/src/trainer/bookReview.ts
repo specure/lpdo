@@ -12,9 +12,11 @@ import { stretchFrom } from "./stretch";
 export interface ChapterReview {
   id: number;
   name: string;
-  /** Moves due on the drill's lines, and those never met there. */
+  /** Moves due on the drill's lines (the difficult ones apart), those never
+   *  met there, and the difficult ones (the backlog). */
   due: number;
   fresh: number;
+  hard: number;
   /** The cards on the drill's lines; those due; due on every main line; never met. */
   keys: Set<string>;
   dueKeys: Set<string>;
@@ -26,18 +28,20 @@ export interface ChapterReview {
  *  and its moves due on every main line. */
 export function chapterReview(c: LpdoChapter, cards: Record<string, Card>, now: number, coverage: number, cut: boolean): ChapterReview {
   const drill = buildDrill(c, coverage, cut);
-  const isDue = (k: string) => !!cards[k] && cards[k].due <= now;
+  // A difficult move is in the backlog, not among those due.
+  const isDue = (k: string) => !!cards[k] && cards[k].due <= now && !cards[k].hard;
   const keys = new Set(drill.cardOf.values());
   const dueKeys = new Set([...keys].filter(isDue));
   const freshKeys = new Set([...drill.cardOf.values()].filter((k) => !cards[k]));
   const everyDueKeys = new Set([...buildDrill(c, 1, false).cardOf.values()].filter(isDue));
-  return { id: c.chapter.id, name: c.name, due: dueKeys.size, fresh: cardCounts(drill, cards, now).fresh, keys, dueKeys, freshKeys, everyDueKeys };
+  const n = cardCounts(drill, cards, now);
+  return { id: c.chapter.id, name: c.name, due: dueKeys.size, fresh: n.fresh, hard: n.hard, keys, dueKeys, freshKeys, everyDueKeys };
 }
 
 /** A book's moves on its chapters' drill lines — in all, due and new — each
- *  card once (a move in two chapters is one card), and those due only on lines the
+ *  card once (a move in two chapters is one card), the difficult ones, and those due only on lines the
  *  settings leave out — asked in none of its chapters. */
-export function bookReview(rows: ChapterReview[]): { total: number; due: number; fresh: number; outside: number } {
+export function bookReview(rows: ChapterReview[], cards: Record<string, Card>): { total: number; due: number; fresh: number; hard: number; outside: number } {
   const due = new Set<string>(), every = new Set<string>(), fresh = new Set<string>(), all = new Set<string>();
   for (const r of rows) {
     for (const k of r.keys) all.add(k);
@@ -47,7 +51,8 @@ export function bookReview(rows: ChapterReview[]): { total: number; due: number;
   }
   let outside = 0;
   for (const k of every) if (!due.has(k)) outside++;
-  return { total: all.size, due: due.size, fresh: fresh.size, outside };
+  const hard = [...all].filter((k) => cards[k]?.hard).length;
+  return { total: all.size, due: due.size, fresh: fresh.size, hard, outside };
 }
 
 /** "4 moves due outside your lines (80%, rare ends cut) are not asked —
@@ -59,10 +64,14 @@ export function outsideNote(outside: number, coverage: number, cut: boolean): st
   return `${outside} ${one ? "move" : "moves"} due outside your lines (${Math.round(coverage * 100)}%${cut ? ", rare ends cut" : ""}) ${one ? "is" : "are"} not asked — raise Lines${cut ? " or untick Cut rare ends" : ""} in Session to include ${one ? "it" : "them"}.`;
 }
 
-/** A step of a book's study round: a chapter's drill asking only `keys`
- *  (its share of the round's moves due), or — `learn` — teaching `newKeys`,
- *  in that order. */
-export interface StudyStep { chapterId: number; name: string; learn: boolean; keys?: Set<string>; newKeys?: string[] }
+/** A step of a book's study round: its difficult moves (`difficult`, the
+ *  cards, looked at then tested — across the chapters), a chapter's drill
+ *  asking only `keys` (its share of the round's moves due), or — `learn` —
+ *  teaching `newKeys`, in that order. */
+export interface StudyStep { chapterId: number; name: string; learn: boolean; keys?: Set<string>; newKeys?: string[]; difficult?: string[] }
+
+/** Difficult moves a round looks at, then tests. */
+export const DIFFICULT_PER_ROUND = 10;
 
 /** A new move of one's own, ranked: where it is first met (`path`, the
  *  moves to it; `drill`, its chapter's). */
@@ -135,20 +144,28 @@ export function rankStretches(drills: Drill[], cards: Record<string, Card>, quot
 }
 
 /** A round of a book's study (`pkgs`: its chapters, in the book's order):
- *  up to `quota` of the moves due on the drill's lines, the difficult ones
- *  first, then the most overdue — each card once, asked in the first chapter that has it; by
- *  chapter, the one with the most overdue move first — then about
- *  `newQuota` new moves, stretch by stretch in the order to learn them
- *  (rankStretches): each run of them in one chapter a step. */
-export function planRound(pkgs: LpdoChapter[], cards: Record<string, Card>, now: number, coverage: number, cut: boolean, quota: number, newQuota = Infinity): StudyStep[] {
+ *  first up to `hardQuota` of its difficult moves on the drill's lines, the
+ *  longest in the backlog first, whether due or not; then up to `quota` of
+ *  the moves due there (the difficult ones apart), the most overdue first —
+ *  each card once, asked in the first chapter that has it; by chapter, the
+ *  one with the most overdue move first — then about `newQuota` new moves,
+ *  stretch by stretch in the order to learn them (rankStretches): each run
+ *  of them in one chapter a step. */
+export function planRound(pkgs: LpdoChapter[], cards: Record<string, Card>, now: number, coverage: number, cut: boolean, quota: number, newQuota = Infinity, hardQuota = DIFFICULT_PER_ROUND): StudyStep[] {
   const owner = new Map<string, LpdoChapter>();
+  const hard = new Set<string>();
   const drills = pkgs.map((c) => buildDrill(c, coverage, cut));
   for (const drill of drills) {
     for (const k of drill.cardOf.values()) {
-      if (cards[k] && cards[k].due <= now && !owner.has(k)) owner.set(k, drill.chapter);
+      const c = cards[k];
+      if (!c) continue;
+      if (c.hard) hard.add(k);
+      else if (c.due <= now && !owner.has(k)) owner.set(k, drill.chapter);
     }
   }
-  const due = [...owner.keys()].sort((a, b) => Number(!!cards[b].hard) - Number(!!cards[a].hard) || cards[a].due - cards[b].due).slice(0, quota);
+  const inBacklog = (k: string) => cards[k].since || cards[k].last;
+  const difficult = [...hard].sort((a, b) => inBacklog(a) - inBacklog(b) || (a < b ? -1 : 1)).slice(0, hardQuota);
+  const due = [...owner.keys()].sort((a, b) => cards[a].due - cards[b].due).slice(0, quota);
   const byChapter = new Map<number, StudyStep>();
   for (const k of due) {
     const c = owner.get(k)!;
@@ -162,5 +179,6 @@ export function planRound(pkgs: LpdoChapter[], cards: Record<string, Card>, now:
     if (last && last.chapterId === m.chapterId) last.newKeys!.push(m.key);
     else learn.push({ chapterId: m.chapterId, name: m.name, learn: true, newKeys: [m.key] });
   }
-  return [...byChapter.values(), ...learn];
+  const first: StudyStep[] = difficult.length ? [{ chapterId: -1, name: "Difficult moves", learn: false, difficult }] : [];
+  return [...first, ...byChapter.values(), ...learn];
 }

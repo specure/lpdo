@@ -23,19 +23,18 @@ use serde::{Deserialize, Serialize};
 
 /// Days to the next review, by box (`INTERVAL_DAYS` in the trainer).
 pub const INTERVAL_DAYS: [i64; 7] = [0, 1, 3, 7, 14, 30, 60];
-/// A difficult move's days, by box (`HARD_DAYS` in the trainer): a denser
-/// climb. A right answer at its last box (13 days) clears the move: it goes
-/// on from the normal ladder's `CLEARED_BOX` (14 days; next, 30).
-pub const HARD_DAYS: [i64; 8] = [0, 1, 1, 2, 3, 5, 8, 13];
-pub const CLEARED_BOX: i64 = 4;
-/// Misses after learning (a miss with the card at box 1 or more) that make a
-/// move difficult — counted since it was learnt or last cleared.
-pub const HARD_LAPSES: i64 = 2;
+/// Misses after learning (a miss with the card at box 1 or more) that put a
+/// move in the backlog of difficult moves — counted since it was learnt.
+pub const HARD_LAPSES: i64 = 3;
+/// A move cleared from the backlog keeps this many of its lapses: two more
+/// misses put it back.
+pub const CLEARED_LAPSES: i64 = HARD_LAPSES - 2;
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// A card's schedule, as the trainer has it. Times in ms since the epoch.
-/// `lapses`: misses after learning since learnt or last cleared; `hard`: a
-/// difficult move, on the denser ladder.
+/// `lapses`: misses after learning; `hard`: a difficult move, in the
+/// backlog — looked at and tested first in the Study, whether due or not,
+/// until cleared; `since`: when it went in (0: not in it).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Card {
     #[serde(rename = "box")]
@@ -48,6 +47,8 @@ pub struct Card {
     pub lapses: i64,
     #[serde(default)]
     pub hard: bool,
+    #[serde(default)]
+    pub since: i64,
 }
 
 /// What happened to a card.
@@ -58,6 +59,9 @@ pub enum Kind {
     Shown,
     Right,
     Wrong,
+    /// A difficult move looked at, then right at the first answer of its
+    /// test: out of the backlog, learnt again (box 1).
+    Cleared,
     /// A card brought from before the server kept events: its schedule as
     /// it stood (`card`).
     Import,
@@ -65,10 +69,10 @@ pub enum Kind {
 
 impl Kind {
     fn as_str(self) -> &'static str {
-        match self { Kind::Shown => "shown", Kind::Right => "right", Kind::Wrong => "wrong", Kind::Import => "import" }
+        match self { Kind::Shown => "shown", Kind::Right => "right", Kind::Wrong => "wrong", Kind::Cleared => "cleared", Kind::Import => "import" }
     }
     fn parse(s: &str) -> Option<Kind> {
-        Some(match s { "shown" => Kind::Shown, "right" => Kind::Right, "wrong" => Kind::Wrong, "import" => Kind::Import, _ => return None })
+        Some(match s { "shown" => Kind::Shown, "right" => Kind::Right, "wrong" => Kind::Wrong, "cleared" => Kind::Cleared, "import" => Kind::Import, _ => return None })
     }
 }
 
@@ -93,26 +97,30 @@ pub struct Event {
 /// A card after an answer (`review` in the trainer). A right answer to a
 /// card not yet due — met on the way to one that is — keeps its schedule; a
 /// wrong one always sends it back. A miss after learning (at box 1 or more)
-/// is a lapse; the second since learnt or last cleared makes the move
-/// difficult: its boxes are then `HARD_DAYS` apart, until a right answer at
-/// the last clears it.
+/// is a lapse; the third puts the move in the backlog of difficult moves,
+/// where it stays, whatever its answers, until cleared (`clear`).
 pub fn review(card: Option<Card>, correct: bool, now: i64) -> Card {
     let c = card.unwrap_or(Card { due: now, last: now, ..Card::default() });
     if !correct {
         let lapses = if c.level >= 1 { c.lapses + 1 } else { c.lapses };
-        return Card { level: 0, due: now, wrong: c.wrong + 1, last: now, lapses, hard: c.hard || lapses >= HARD_LAPSES, ..c };
+        let hard = c.hard || lapses >= HARD_LAPSES;
+        let since = if hard && !c.hard { now } else { c.since };
+        return Card { level: 0, due: now, wrong: c.wrong + 1, last: now, lapses, hard, since, ..c };
     }
     if card.is_some_and(|k| k.due > now) { return Card { right: c.right + 1, last: now, ..c }; }
     let up = if card.is_some() { c.level } else { 0 } + 1;
-    if c.hard {
-        let last = HARD_DAYS.len() as i64 - 1;
-        if up >= last {
-            return Card { level: CLEARED_BOX, due: now + HARD_DAYS[last as usize] * DAY_MS, right: c.right + 1, last: now, lapses: 0, hard: false, ..c };
-        }
-        return Card { level: up, due: now + HARD_DAYS[up as usize] * DAY_MS, right: c.right + 1, last: now, ..c };
-    }
     let level = up.min(INTERVAL_DAYS.len() as i64 - 1);
     Card { level, due: now + INTERVAL_DAYS[level as usize] * DAY_MS, right: c.right + 1, last: now, ..c }
+}
+
+/// A difficult move cleared (`clear` in the trainer): learnt again — box 1,
+/// due tomorrow — with `CLEARED_LAPSES` lapses kept. A move not in the
+/// backlog (cleared already, on another device): a right answer.
+pub fn clear(card: Option<Card>, now: i64) -> Card {
+    match card {
+        Some(c) if c.hard => Card { level: 1, due: now + INTERVAL_DAYS[1] * DAY_MS, right: c.right + 1, last: now, lapses: CLEARED_LAPSES, hard: false, since: 0, ..c },
+        _ => review(card, true, now),
+    }
 }
 
 /// A card after an event. A move shown that was met before keeps its card.
@@ -121,6 +129,7 @@ pub fn apply(card: Option<Card>, kind: Kind, at: i64, state: Option<Card>) -> Op
         Kind::Shown => Some(card.unwrap_or(Card { due: at, last: at, ..Card::default() })),
         Kind::Right => Some(review(card, true, at)),
         Kind::Wrong => Some(review(card, false, at)),
+        Kind::Cleared => Some(clear(card, at)),
         Kind::Import => state.or(card),
     }
 }
@@ -176,14 +185,14 @@ fn replay(conn: &Connection, key: &str) -> Result<Option<Card>> {
 
 fn keep_card(conn: &Connection, key: &str, c: &Card) -> Result<()> {
     conn.execute(
-        "INSERT INTO drill_cards (card, box, due, right_n, wrong_n, last, lapses, hard) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        duckdb::params![key, c.level, c.due, c.right, c.wrong, c.last, c.lapses, c.hard],
+        "INSERT INTO drill_cards (card, box, due, right_n, wrong_n, last, lapses, hard, since) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        duckdb::params![key, c.level, c.due, c.right, c.wrong, c.last, c.lapses, c.hard, c.since],
     )?;
     Ok(())
 }
 
 /// Every card worked out again from all the events — once, when the rules
-/// changed (the difficult moves, #327): the cards table made anew.
+/// changed (the difficult moves, #327; their backlog): the cards table made anew.
 pub fn rebuild_all(conn: &Connection) -> Result<usize> {
     let mut st = conn.prepare("SELECT card, kind, at_ms, box, due, right_n, wrong_n, last FROM drill_events ORDER BY card, at_ms, id")?;
     let rows = st.query_map([], |r| {
@@ -213,9 +222,9 @@ pub fn rebuild_all(conn: &Connection) -> Result<usize> {
 
 /// Every card.
 pub fn cards(conn: &Connection) -> Result<BTreeMap<String, Card>> {
-    let mut st = conn.prepare("SELECT card, box, due, right_n, wrong_n, last, lapses, hard FROM drill_cards")?;
+    let mut st = conn.prepare("SELECT card, box, due, right_n, wrong_n, last, lapses, hard, since FROM drill_cards")?;
     let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, Card {
-        level: r.get(1)?, due: r.get(2)?, right: r.get(3)?, wrong: r.get(4)?, last: r.get(5)?, lapses: r.get(6)?, hard: r.get(7)?,
+        level: r.get(1)?, due: r.get(2)?, right: r.get(3)?, wrong: r.get(4)?, last: r.get(5)?, lapses: r.get(6)?, hard: r.get(7)?, since: r.get(8)?,
     })))?;
     let out: BTreeMap<String, Card> = rows.collect::<duckdb::Result<_>>()?;
     Ok(out)
@@ -363,7 +372,7 @@ fn drilled_in(book_id: i64, chapter_id: i64, color: &str, pgn: &str) -> Result<V
 pub struct ChapterToday {
     pub chapter_id: i64,
     pub name: String,
-    /// One's moves drilled here whose card is due now.
+    /// One's moves drilled here whose card is due now (difficult ones apart).
     pub due: usize,
     /// One's moves drilled here never met yet.
     pub fresh: usize,
@@ -376,9 +385,9 @@ pub struct BookToday {
     pub name: String,
     pub color: String,
     /// Due cards across the book, each counted once (a move in two chapters
-    /// is one card).
+    /// is one card), the difficult ones apart.
     pub due: usize,
-    /// Difficult cards across the book (each once), due or not.
+    /// Difficult cards across the book (each once): the backlog.
     pub hard: usize,
     pub learning_chapter_id: Option<i64>,
     pub chapters: Vec<ChapterToday>,
@@ -405,7 +414,8 @@ pub fn today(conn: &Connection, now: i64, since: i64) -> Result<Today> {
             for m in moves {
                 if cards.get(&m.card).is_some_and(|k| k.hard) { hard_cards.insert(m.card.clone()); }
                 match cards.get(&m.card) {
-                    Some(k) if k.due <= now => { due += 1; due_cards.insert(m.card.clone()); }
+                    // A difficult move is in the backlog, not among those due.
+                    Some(k) if k.due <= now && !k.hard => { due += 1; due_cards.insert(m.card.clone()); }
                     Some(_) => {}
                     None => fresh += 1,
                 }
@@ -498,7 +508,7 @@ mod tests {
         assert_eq!((on.level, on.due), (2, T + DAY_MS + 3 * DAY_MS));
         // Wrong: back to box 0, due at once.
         let miss = review(Some(on), false, T + 2 * DAY_MS);
-        assert_eq!(miss, Card { level: 0, due: T + 2 * DAY_MS, right: 2, wrong: 1, last: T + 2 * DAY_MS, lapses: 1, hard: false });
+        assert_eq!(miss, Card { level: 0, due: T + 2 * DAY_MS, right: 2, wrong: 1, last: T + 2 * DAY_MS, lapses: 1, ..Card::default() });
         // The top box stays the top.
         let mut k = Card { level: 6, due: T, right: 9, wrong: 0, last: T, ..Card::default() };
         k = review(Some(k), true, T);
@@ -511,7 +521,7 @@ mod tests {
 
     // The difficult moves (drill.ts, the same cases).
     #[test]
-    fn a_move_missed_twice_after_learning_is_difficult_until_cleared() {
+    fn a_move_missed_three_times_after_learning_waits_in_the_backlog_until_cleared() {
         let d = DAY_MS;
         // Learnt: shown, right (box 1, tomorrow).
         let mut c = apply(None, Kind::Shown, T, None).unwrap();
@@ -524,35 +534,33 @@ mod tests {
         // Right at once (due): box 1, the normal ladder.
         c = review(Some(c), true, T + d + 2);
         assert_eq!((c.level, c.due), (1, T + d + 2 + d));
-        // Missed again the next day: difficult.
+        // Missed again the next day: two lapses, not yet difficult.
         c = review(Some(c), false, T + 2 * d);
-        assert_eq!((c.lapses, c.hard), (2, true));
-        // The dense ladder: 1, 1, 2, 3, 5, 8, then 13 days — and cleared.
-        let mut t = T + 2 * d;
-        let mut gaps = Vec::new();
-        for _ in 0..7 {
-            let before = c.hard;
-            c = review(Some(c), true, t);
-            gaps.push(((c.due - t) / d, before && !c.hard));
-            t = c.due;
-        }
-        assert_eq!(gaps, vec![(1, false), (1, false), (2, false), (3, false), (5, false), (8, false), (13, true)]);
-        assert_eq!((c.level, c.lapses, c.hard), (CLEARED_BOX, 0, false));
-        // Then the normal ladder: 30 days.
-        c = review(Some(c), true, t);
-        assert_eq!(c.due - t, 30 * d);
-        t = c.due;
+        assert_eq!((c.lapses, c.hard), (2, false));
+        c = review(Some(c), true, T + 2 * d + 1);
+        // The third: in the backlog, since then.
+        c = review(Some(c), false, T + 3 * d);
+        assert_eq!((c.lapses, c.hard, c.since), (3, true, T + 3 * d));
+        // Answered in a chapter's drill meanwhile: still in the backlog, since the same time.
+        c = review(Some(c), true, T + 3 * d + 1);
+        c = review(Some(c), false, T + 5 * d);
+        assert_eq!((c.hard, c.since), (true, T + 3 * d));
+        // Cleared: box 1, due tomorrow, one lapse kept.
+        let t = T + 6 * d;
+        c = apply(Some(c), Kind::Cleared, t, None).unwrap();
+        assert_eq!((c.level, c.due, c.lapses, c.hard, c.since), (1, t + d, CLEARED_LAPSES, false, 0));
+        // Then the normal ladder: 3 days.
+        c = review(Some(c), true, t + d);
+        assert_eq!(c.due - (t + d), 3 * d);
         // Cleared, one miss: the normal start; a second: difficult again.
-        c = review(Some(c), false, t);
-        assert_eq!((c.lapses, c.hard), (1, false));
-        c = review(Some(c), true, t + 1);
-        assert_eq!(c.due - (t + 1), d);
-        c = review(Some(c), false, t + d);
+        c = review(Some(c), false, t + 4 * d);
+        assert_eq!((c.lapses, c.hard), (2, false));
+        c = review(Some(c), true, t + 4 * d + 1);
+        c = review(Some(c), false, t + 5 * d);
         assert!(c.hard);
-        // A difficult move missed: back to its ladder's start, still difficult.
-        c = review(Some(c), true, t + d + 1);
-        c = review(Some(c), false, t + 2 * d + 1);
-        assert_eq!((c.level, c.hard), (0, true));
+        // Cleared on a card not in the backlog (cleared already elsewhere): a right answer.
+        let k = review(None, true, T);
+        assert_eq!(clear(Some(k), T + d), review(Some(k), true, T + d));
         // A miss while new (box 0) is no lapse.
         let n = review(Some(apply(None, Kind::Shown, T, None).unwrap()), false, T);
         assert_eq!(n.lapses, 0);
@@ -588,7 +596,7 @@ mod tests {
         conn.execute_batch("CREATE TABLE drill_cards (card VARCHAR PRIMARY KEY, box BIGINT NOT NULL, due BIGINT NOT NULL, right_n BIGINT NOT NULL, wrong_n BIGINT NOT NULL, last BIGINT NOT NULL);
             CREATE TABLE drill_events (id VARCHAR PRIMARY KEY, card VARCHAR NOT NULL, at_ms BIGINT NOT NULL, kind VARCHAR NOT NULL, device VARCHAR, box BIGINT, due BIGINT, right_n BIGINT, wrong_n BIGINT, last BIGINT);").unwrap();
         let d = DAY_MS;
-        for (i, (k, at)) in [("shown", T), ("right", T + 1), ("wrong", T + d), ("right", T + d + 1), ("wrong", T + 2 * d)].iter().enumerate() {
+        for (i, (k, at)) in [("shown", T), ("right", T + 1), ("wrong", T + d), ("right", T + d + 1), ("wrong", T + 2 * d), ("right", T + 2 * d + 1), ("wrong", T + 3 * d)].iter().enumerate() {
             conn.execute("INSERT INTO drill_events (id, card, at_ms, kind) VALUES (?, 'k', ?, ?)", duckdb::params![format!("e{i}"), at, k]).unwrap();
         }
         conn.execute("INSERT INTO drill_events (id, card, at_ms, kind) VALUES ('o', 'other', ?, 'shown')", duckdb::params![T]).unwrap();
@@ -596,6 +604,7 @@ mod tests {
         let cs = cards(&conn).unwrap();
         assert_eq!(cs.len(), 2);
         assert!(cs["k"].hard);
+        assert_eq!(cs["k"].since, T + 3 * d);
         // A miss with the move played: counted by move.
         let mut e = ev("m1", "k", T + 3 * d, Kind::Wrong);
         e.played = Some("Bc4".into());

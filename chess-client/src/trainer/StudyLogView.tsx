@@ -9,22 +9,24 @@ import { LOG_DAYS, localDay, logEntries, type LogEntry } from "./studyLog";
 const DAY = 24 * 60 * 60 * 1000;
 
 /** The figures of some sessions, summed. */
-interface Sum { reviewed: number; fresh: number; right: number; wrong: number; active: number; rounds: number }
+interface Sum { difficult: number; cleared: number; reviewed: number; fresh: number; right: number; wrong: number; active: number; rounds: number }
 const sum = (es: LogEntry[]): Sum => es.reduce((s, e) => ({
+  difficult: s.difficult + (e.difficult ?? 0), cleared: s.cleared + (e.cleared ?? 0),
   reviewed: s.reviewed + e.reviewed, fresh: s.fresh + e.fresh, right: s.right + e.right, wrong: s.wrong + e.wrong,
   active: s.active + e.active, rounds: s.rounds + e.rounds,
-}), { reviewed: 0, fresh: 0, right: 0, wrong: 0, active: 0, rounds: 0 });
+}), { difficult: 0, cleared: 0, reviewed: 0, fresh: 0, right: 0, wrong: 0, active: 0, rounds: 0 });
 
 const minutes = (ms: number) => {
   const m = Math.round(ms / 60000);
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
 };
 
-/** "2 rounds · 90 reviewed · 30 new · 92% right · 38 min". */
+/** "2 rounds · 8 difficult (6 cleared) · 90 reviewed · 30 new · 92% right · 38 min". */
 function figures(s: Sum): string {
   const answered = s.right + s.wrong;
   return [
     s.rounds ? `${s.rounds} ${s.rounds === 1 ? "round" : "rounds"}` : null,
+    s.difficult ? `${s.difficult} difficult (${s.cleared} cleared)` : null,
     `${s.reviewed} reviewed`,
     `${s.fresh} new`,
     answered ? `${Math.round((s.right / answered) * 100)}% right` : null,
@@ -103,7 +105,7 @@ export default function StudyLogView({ onClose, difficult }: { onClose: () => vo
           <div className="px-4 py-3 space-y-0.5 text-body-sm text-on-surface-variant">
             <div>This week: {weekDays} {weekDays === 1 ? "day" : "days"} · {week.reviewed + week.fresh} moves · {minutes(week.active)}</div>
             {running > 0 && <div>{running} {running === 1 ? "day" : "days"} running</div>}
-            {difficult != null && difficult > 0 && <div>{difficult} difficult {difficult === 1 ? "move" : "moves"} — missed twice after learning, asked more often until known again</div>}
+            {difficult != null && difficult > 0 && <div>{difficult} difficult {difficult === 1 ? "move" : "moves"} — missed three times after learning, looked at and tested first in the Study</div>}
           </div>
           {/* The days, the newest first: by book and chapter when opened. */}
           <ul className="divide-y divide-outline/30 border-t border-outline/40">
