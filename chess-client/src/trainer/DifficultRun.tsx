@@ -494,7 +494,7 @@ export default function DifficultRun({ items, label, store, conflicts, log, onDo
                   : `Test ${Math.min(qAt + 1, queue.length)} of ${queue.length}`}
                 {first.size > 0 && <> · <span className="text-success">{cleared} cleared</span> · <span className="text-error">{missed} missed</span></>}
               </div>
-              <div className={`text-title-sm ${phase === "missed" ? "text-error" : phase === "right" ? "text-success" : ""}`}>{status}</div>
+              {phase !== "look" && <div className={`text-title-sm ${phase === "missed" ? "text-error" : phase === "right" ? "text-success" : ""}`}>{status}</div>}
               {phase === "again" && (() => {
                 const r = first.get(testOrder[againAt]);
                 return (<>
@@ -516,7 +516,6 @@ export default function DifficultRun({ items, label, store, conflicts, log, onDo
                 </>);
               })()}
               {phase === "look" && (<>
-                <div>The book plays <b>{shown.node.san}</b> here.</div>
                 {habit(shown) && <div className="text-tertiary">{habit(shown)}</div>}
                 {othersText && <div className="text-on-surface-variant">Your other books here: {othersText}. Asked: this chapter's move.</div>}
                 <div className="flex gap-2">
