@@ -41,6 +41,9 @@ export interface OtherMove { san: string; uci: string; sources: { book_id: numbe
 
 interface Props {
   chapter: LpdoChapter;
+  /** The cards as they stand, where the caller has them: the drill drawn at
+   *  once (the store read again all the same). */
+  initialCards?: Record<string, Card>;
   store: CardStore;
   onClose?: () => void;
   /** A step of a book's study (StudyRun): on the session's lines (Lines
@@ -195,7 +198,7 @@ export const fmtEval = (e: Eval) => ("mate" in e
   ? `${e.mate > 0 ? "" : "−"}#${Math.abs(e.mate)}`
   : `${e.cp > 0 ? "+" : e.cp < 0 ? "−" : ""}${(Math.abs(e.cp) / 100).toFixed(2)}`);
 
-export default function DrillView({ chapter, store, onClose, study, conflicts, onPromote, log, onEvaluate }: Props) {
+export default function DrillView({ chapter, initialCards, store, onClose, study, conflicts, onPromote, log, onEvaluate }: Props) {
   const [coverage, setCoverage] = useState(() => drillCoverage());
   const [cut, setCut] = useState(() => drillCut());
   // A study step: the moves it may ask as due (the round's, and the new
@@ -213,7 +216,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
   const chapterId = chapter.chapter.id;
   const [perDay, setPerDay] = useState(() => newPerDay());
   const [today, setToday] = useState<NewToday>(() => newToday());
-  const [cards, setCards] = useState<Record<string, Card> | null>(null);
+  const [cards, setCards] = useState<Record<string, Card> | null>(initialCards ?? null);
   const [path, setPath] = useState<PNode[]>([]);
   const [phase, setPhase] = useState<Phase>("loading");
   // The move the phase is about: to answer, shown, missed, or played by itself.
@@ -266,7 +269,8 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
       setCoverage(drillCoverage());
       setCut(drillCut());
       setPerDay(newPerDay());
-      setCards(cs);
+      // Given at the start: kept — the drill already began from them.
+      if (!initialCards) setCards(cs);
     }, (e) => setLoadError(String(e)));
     // The day's new moves as the store counts them — on every device.
     void store.newToday?.(dayStart()).then((met) => setToday((t) => { const n = { ...t, met }; saveNewToday(n); return n; }), () => {});

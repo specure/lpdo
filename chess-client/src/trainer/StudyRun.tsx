@@ -53,6 +53,8 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
   const [steps, setSteps] = useState<StudyStep[]>([]);
   const [at, setAt] = useState(0);
   const [pkg, setPkg] = useState<LpdoChapter | null>(null);
+  // The cards as the step begins: its drill drawn at once, not after a load.
+  const [stepCards, setStepCards] = useState<Record<string, Card> | undefined>(undefined);
   // The round so far: moves reviewed, new ones taught; its difficult moves cleared and missed.
   const [tally, setTally] = useState({ reviewed: 0, fresh: 0 });
   // The round's first answers so far, right and missed (its steps done).
@@ -119,7 +121,8 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
    *  or the round done. */
   const advance = async (ss: StudyStep[], from: number, t: { reviewed: number; fresh: number }) => {
     try {
-      setView("busy");
+      // The step before stays on the screen until the next is ready: no
+      // blank screen between chapters.
       for (let j = from; j < ss.length; j++) {
         const s = ss[j];
         if (s.learn && t.fresh >= newQuota) break;
@@ -132,13 +135,11 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
           setView("step");
           return;
         }
-        const p = await load(s.chapterId);
-        if (s.learn) {
-          // Its new moves all met meanwhile (in a chapter before): none to teach.
-          const cards = await store.all();
-          if (!s.newKeys?.some((k) => !cards[k])) continue;
-        }
+        const [p, cards] = await Promise.all([load(s.chapterId), store.all()]);
+        // Its new moves all met meanwhile (in a chapter before): none to teach.
+        if (s.learn && !s.newKeys?.some((k) => !cards[k])) continue;
         if (gone.current) return;
+        setStepCards(cards);
         setPkg(p);
         setAt(j);
         setView("step");
@@ -193,7 +194,7 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
   }
   if (view === "step" && pkg && step && !step.difficult) {
     return (
-      <DrillView key={`${round}-${at}`} chapter={pkg} store={store} onClose={onClose} conflicts={conflicts} log={log}
+      <DrillView key={`${round}-${at}`} chapter={pkg} store={store} initialCards={stepCards} onClose={onClose} conflicts={conflicts} log={log}
         onPromote={onPromote && ((path) => onPromote(pkg, path))}
         onEvaluate={onEvaluate && ((node, fen) => onEvaluate(pkg, node, fen))}
         study={{
