@@ -8,7 +8,7 @@
 //    the book's move played on the board to go on. The whole line can be
 //    stepped through (⏮ ◀ ▶ ⏭, ← →), the tabs following.
 // 2. Test — the same moves in a shuffled order, each line played from the
-//    start up to the position, the move asked, the tabs hidden. Right at the
+//    start up to the position (at the drill's pace), the move asked, the tabs hidden. Right at the
 //    first answer: cleared — out of the backlog, learnt again (asked
 //    tomorrow, then on the usual ladder). A miss counts, with the move
 //    played; the move stays in the backlog, and is shown, played, and asked
@@ -28,6 +28,9 @@ import { bareSan } from "./format";
 import { buildDrill, drillEvent, type CardStore, type Drill, type Played } from "./drill";
 import { movesText, pathTo, sanOf, uciOf, usualMiss } from "./difficult";
 
+/** The replay's pace, the drill's own (DrillView): an opponent's move, one's own. */
+const OPPONENT_MS = 450;
+const OWN_MS = 250;
 const MISS_COLOR = "rgba(211, 47, 47, 0.8)";
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
@@ -163,7 +166,8 @@ export default function DifficultRun({ items, label, store, conflicts, log, onDo
       setFen(fens[i].fen);
       setLastMove(fens[i].last);
       i++;
-      if (i < fens.length) { timer.current = window.setTimeout(tick, 160); return; }
+      // As the drill plays a line: the opponent's moves after a moment, one's own quickly.
+      if (i < fens.length) { timer.current = window.setTimeout(tick, ((i - 1) % 2 === 0) === (it.color === "white") ? OWN_MS : OPPONENT_MS); return; }
       setFen(it.fen);
       setPhase("ask");
     };
