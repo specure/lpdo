@@ -15,6 +15,7 @@ import StudyRun, { type StudyChapter } from "../trainer/StudyRun";
 import DrillSettings from "../trainer/DrillSettings";
 import ScanView from "./ScanView";
 import ServerView from "./ServerView";
+import { disablePush, loadPush, sendWatch, setBadge, type WatchBook } from "./push";
 import { cardStore, DEFAULT_PREFS, deleteChapter, keepData, listChapters, loadPrefs, saveChapter, savePrefs, type Prefs } from "./db";
 import { setChapterActive, conflictMap, evaluateOnServer, loadLink, promoteOnServer, loadSyncState, saveLink, shareSettingsFromPhone, sync, syncingCardStore, type Link, type SyncState } from "./sync";
 
@@ -75,6 +76,8 @@ export default function TrainerApp() {
   const [syncState, setSyncState] = useState<SyncState | null>(null);
   const [syncing, setSyncing] = useState<string | null>(null);
   const [serverOpen, setServerOpen] = useState(false);
+  // The review reminder (push.ts): on or not.
+  const [pushOn, setPushOn] = useState(false);
   // The book open in the list (its key; FAVOURITES for the favourites), or
   // none: the books.
   const [openBook, setOpenBook] = useState<string | null>(null);
@@ -123,6 +126,7 @@ export default function TrainerApp() {
     keepData();
     shareSettingsFromPhone();
     void load().catch((e) => setNote({ text: String(e), error: true }));
+    void loadPush().then((p) => setPushOn(!!p)).catch(() => {});
     void loadPrefs().then(setPrefs).catch(() => setPrefs(DEFAULT_PREFS));
     void (async () => {
       const l = await loadLink();
@@ -233,6 +237,32 @@ export default function TrainerApp() {
     }
     return out;
   }, [chapters, figures]);
+  // The review reminder: the books the list shows (its colour, ★ Favourites
+  // only), each with the moves the drill asks there — told to the server,
+  // which counts those due. And the app's badge, while the app is open: the
+  // moves due in the books at the threshold or over.
+  const watched = useMemo(() => {
+    if (!chapters || !prefs) return null;
+    const favs = new Set(prefs.favouriteBooks);
+    return byBook(chapters)
+      .filter((b) => prefs.color === "both" || b.color === prefs.color)
+      .filter((b) => !prefs.favouriteBooksOnly || favs.has(bookKey(b.book, b.color)))
+      .map((b): WatchBook & { due: number } => {
+        const keys = new Set<string>();
+        for (const c of b.chapters) for (const k of figures.get(c.chapter.id)?.review.keys ?? []) keys.add(k);
+        return { name: b.book, color: b.color, cards: [...keys].sort(), due: studies.get(bookKey(b.book, b.color))?.due ?? 0 };
+      });
+  }, [chapters, prefs, figures, studies]);
+  const watchJson = useMemo(() => watched && JSON.stringify(watched.map(({ name, color, cards }) => ({ name, color, cards }))), [watched]);
+  useEffect(() => {
+    if (!pushOn || !link || !watchJson) return;
+    const t = setTimeout(() => { void sendWatch(link, JSON.parse(watchJson) as WatchBook[]).catch(() => {}); }, 1500);
+    return () => clearTimeout(t);
+  }, [pushOn, link, watchJson]);
+  useEffect(() => {
+    if (!pushOn || !watched) return;
+    void setBadge(watched.filter((b) => b.due >= 45).reduce((s, b) => s + b.due, 0));
+  }, [pushOn, watched]);
   // The moves of the chapters left out, on the drill's lines as for the others.
   const offTotals = useMemo(() => {
     const out = new Map<number, number>();
@@ -270,8 +300,12 @@ export default function TrainerApp() {
     );
   }
   if (serverOpen) {
-    return <ServerView link={link} onClose={() => setServerOpen(false)}
-      onSave={(l) => { void saveLink(l); setLink(l); setServerOpen(false); if (l) void runSync(l); else setNote({ text: "Unlinked from the server" }); }} />;
+    return <ServerView link={link} onClose={() => setServerOpen(false)} pushOn={pushOn} onPush={setPushOn}
+      onSave={(l) => {
+        void saveLink(l); setLink(l); setServerOpen(false);
+        if (l) void runSync(l);
+        else { setNote({ text: "Unlinked from the server" }); if (pushOn) { void disablePush(link); setPushOn(false); } }
+      }} />;
   }
 
   const screen = "h-[100dvh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-surface";
@@ -576,7 +610,9 @@ export default function TrainerApp() {
         </>)}
       </main>
       <footer className="px-4 py-3 text-label-sm text-on-surface-variant">
-        {link ? "Synced with your own LPDO server, over Tailscale — nothing goes anywhere else." : "Everything stays on this phone — no account, nothing sent anywhere."}
+        {link ? (pushOn
+          ? "Synced with your own LPDO server, over Tailscale; the review reminder comes through Apple's push service, encrypted."
+          : "Synced with your own LPDO server, over Tailscale — nothing goes anywhere else.") : "Everything stays on this phone — no account, nothing sent anywhere."}
         <span className="block mt-1 opacity-70">Build {typeof __TRAINER_BUILD__ === "string" ? __TRAINER_BUILD__ : "dev"}</span>
       </footer>
     </div>

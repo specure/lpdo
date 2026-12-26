@@ -859,6 +859,7 @@ version = "0.27.1"
 dependencies = [
  "anyhow",
  "axum",
+ "base64 0.22.1",
  "chrono",
  "clap",
  "csv",
@@ -871,6 +872,7 @@ dependencies = [
  "rayon",
  "regex",
  "reqwest 0.12.28",
+ "ring",
  "serde",
  "serde_json",
  "sevenz-rust2",

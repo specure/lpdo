@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Phone trainer: review reminder** — in **Server**, **Review reminder**
+  has the server send a notification when a book the list shows (its colour,
+  ★ Favourites only) has 45 or more learnt moves due for review (new moves do
+  not count): checked every 15 minutes, one notification for all such books,
+  their moves due on the app's badge. Web Push, encrypted, through Apple's
+  push service; **Send a test** tries it.
 - **Study log kept on the server** — a linked phone sends its study log on
   each sync, and the server keeps every session for good; a phone whose
   storage was cleared gets its last 30 days back at the next sync.

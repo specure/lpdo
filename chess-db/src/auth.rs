@@ -86,7 +86,7 @@ fn generate() -> String {
 /// LAN warning at startup already tells the operator to treat the file as a
 /// password.
 #[cfg(unix)]
-fn restrict_permissions(path: &Path) {
+pub(crate) fn restrict_permissions(path: &Path) {
     use std::os::unix::fs::PermissionsExt;
     let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
 }
@@ -108,7 +108,7 @@ fn restrict_permissions(path: &Path) {
 /// aliases resolve to SIDs, so this is correct on localized Windows where the
 /// account *names* differ.
 #[cfg(windows)]
-fn restrict_permissions(path: &Path) {
+pub(crate) fn restrict_permissions(path: &Path) {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::{LocalFree, ERROR_SUCCESS};
     use windows_sys::Win32::Security::Authorization::{
@@ -199,7 +199,7 @@ fn restrict_permissions(path: &Path) {
 }
 
 #[cfg(not(any(unix, windows)))]
-fn restrict_permissions(_path: &Path) {}
+pub(crate) fn restrict_permissions(_path: &Path) {}
 
 /// Constant-time comparison — a byte-by-byte early return would leak the token
 /// prefix to an attacker measuring response times.
