@@ -7,8 +7,8 @@
 // arrives on the next start) and from the cache when not. No requests leave
 // for anywhere else.
 
-const VERSION = "16549827d8f1"; // set by the build
-const PRECACHE = ["./","./assets/buffer-fNajDmOT.js","./assets/bytewords-CdG6pppv.js","./assets/cbor-D73TXJso.js","./assets/fountainUtils-DThpISvG.js","./assets/index-D6oUuzcC.css","./assets/index-D_FpF_jl.js","./assets/utils-iAjsKdM9.js","./icon-180.png","./icon-192.png","./icon-512.png","./index.html","./manifest.webmanifest"]; // set by the build
+const VERSION = "f8ada2928f91"; // set by the build
+const PRECACHE = ["./","./assets/buffer-sgcTdttP.js","./assets/bytewords-Ur50DMpu.js","./assets/cbor-DisoOubk.js","./assets/fountainUtils-DUrvP4xO.js","./assets/index-D6oUuzcC.css","./assets/index-_JUkTsd6.js","./assets/utils-DAFXWfRv.js","./icon-180.png","./icon-192.png","./icon-512.png","./index.html","./manifest.webmanifest"]; // set by the build
 const CACHE = `lpdo-trainer-${VERSION}`;
 
 self.addEventListener("install", (e) => {
