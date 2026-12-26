@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LpdoChapter, PNode, Side } from "./format";
 import { bookDay, roundDone, startSession, studiedToday } from "./studyLog";
-import DrillView, { type OtherMove } from "./DrillView";
+import DrillView, { type LineRec, type OtherMove } from "./DrillView";
 import DifficultRun, { difficultItems, type Item } from "./DifficultRun";
 import { outsideNote, planRound, type StudyStep } from "./bookReview";
 import { buildDrill, type Card, dayStart, drillCoverage, drillCut, newPerDay, newToday, saveNewToday, type CardStore } from "./drill";
@@ -57,8 +57,12 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
   const [stepCards, setStepCards] = useState<Record<string, Card> | undefined>(undefined);
   // The round so far: moves reviewed, new ones taught; its difficult moves cleared and missed.
   const [tally, setTally] = useState({ reviewed: 0, fresh: 0 });
-  // The round's first answers so far, right and missed (its steps done).
-  const [answers, setAnswers] = useState({ right: 0, wrong: 0 });
+  // The step the round has reached (`at` may be one before it, gone back
+  // to); each step's lines, to come back to; how a step come back to opens.
+  const [front, setFront] = useState(0);
+  const stepLines = useRef(new Map<number, LineRec[]>());
+  const [open, setOpen] = useState<{ lines: LineRec[]; at: "first" | "last"; review: boolean } | null>(null);
+  const [visit, setVisit] = useState(0);
   const [hardTally, setHardTally] = useState({ cleared: 0, missed: 0 });
   // The round's difficult moves, where they are.
   const [hardItems, setHardItems] = useState<Item[]>([]);
@@ -132,6 +136,8 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
           if (gone.current) return;
           setHardItems(its);
           setAt(j);
+          setFront(j);
+          setOpen(null);
           setView("step");
           return;
         }
@@ -142,6 +148,8 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
         setStepCards(cards);
         setPkg(p);
         setAt(j);
+        setFront(j);
+        setOpen(null);
         setView("step");
         return;
       }
@@ -169,8 +177,7 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
       const t = { reviewed: d.reviewed, fresh: d.fresh };
       setSteps(s);
       setTally(t);
-      // A round left part-way today: its answers so far.
-      setAnswers({ right: d.right ?? 0, wrong: d.wrong ?? 0 });
+      stepLines.current = new Map();
       setHardTally({ cleared: 0, missed: 0 });
       hardDone.current = false;
       setNext(null);
@@ -181,6 +188,32 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
   };
 
   useEffect(() => { void startRound(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** A step gone back to, or forward again: its chapter, its lines kept,
+   *  the first or the last of them opened (tested or reviewed). */
+  const goTo = async (j: number, pos: "first" | "last", review: boolean) => {
+    try {
+      const [p, cards] = await Promise.all([load(steps[j].chapterId), store.all()]);
+      if (gone.current) return;
+      setStepCards(cards);
+      setPkg(p);
+      setOpen({ lines: stepLines.current.get(j) ?? [], at: pos, review });
+      setAt(j);
+      setVisit((v) => v + 1);
+    } catch (e) {
+      if (!gone.current) setError(String(e));
+    }
+  };
+  /** The step before `at` with lines to go back to (the difficult moves aside). */
+  const stepBefore = (): number | null => {
+    for (let j = at - 1; j >= 0; j--) if (!steps[j]?.difficult && stepLines.current.get(j)?.length) return j;
+    return null;
+  };
+  /** The step after `at`, gone back from: the next with lines, or the one the round is at. */
+  const stepAfter = (): number | null => {
+    for (let j = at + 1; j <= front; j++) if (!steps[j]?.difficult && (j === front || stepLines.current.get(j)?.length)) return j;
+    return null;
+  };
 
   const step = steps[at];
   if (view === "step" && step?.difficult && hardItems.length) {
@@ -195,7 +228,7 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
   }
   if (view === "step" && pkg && step && !step.difficult) {
     return (
-      <DrillView key={`${round}-${at}`} chapter={pkg} store={store} initialCards={stepCards} onClose={onClose} conflicts={conflicts} log={log}
+      <DrillView key={`${round}-${at}-${visit}`} chapter={pkg} store={store} initialCards={stepCards} onClose={onClose} conflicts={conflicts} log={log}
         onPromote={onPromote && ((path) => onPromote(pkg, path))}
         onEvaluate={onEvaluate && ((node, fen) => onEvaluate(pkg, node, fen))}
         study={{
@@ -203,19 +236,24 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
           keys: step.keys,
           newKeys: step.newKeys,
           label: `Study · round ${round}${step.learn ? " · new moves" : ""}`,
-          onNext: (d) => {
-            const t = { reviewed: tally.reviewed + d.reviewed, fresh: tally.fresh + d.fresh };
+          // Done with the step the round is at: on to the next (the round's
+          // figures as kept on the device, whatever was gone back to).
+          onNext: at === front ? () => {
+            const b = bookDay(book, color);
+            const t = { reviewed: b.reviewed, fresh: b.fresh };
             setTally(t);
-            setAnswers((a) => ({ right: a.right + d.right, wrong: a.wrong + d.wrong }));
             void advance(steps, at + 1, t);
-          },
+          } : undefined,
+          open: open ?? undefined,
+          onLines: (ls) => { stepLines.current.set(at, ls); },
+          onPrevStep: stepBefore() !== null ? (review) => void goTo(stepBefore()!, "last", review) : undefined,
+          onNextStep: at < front && stepAfter() !== null ? (review) => void goTo(stepAfter()!, "first", review) : undefined,
           nextLabel: "Next ›",
           round: {
             n: round,
             reviewed: tally.reviewed,
             fresh: tally.fresh,
-            right: answers.right,
-            wrong: answers.wrong,
+            now: () => bookDay(book, color),
             reviews: base.reviewed + steps.reduce((n, s) => n + (s.keys?.size ?? 0), 0),
             news: newQuota,
             // A review step: which of the round's chapters with moves due.
