@@ -42,7 +42,7 @@ function dayName(day: string): string {
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
 }
 
-export default function StudyLogView({ onClose, difficult }: { onClose: () => void; /** Difficult moves now, across the books. */ difficult?: number }) {
+export default function StudyLogView({ onClose, difficult }: { onClose: () => void; /** Difficult moves left now (the backlog), across the books. */ difficult?: number }) {
   const entries = useMemo(() => logEntries(), []);
   const byDay = useMemo(() => {
     const m = new Map<string, LogEntry[]>();
@@ -103,9 +103,9 @@ export default function StudyLogView({ onClose, difficult }: { onClose: () => vo
             </div>
           </div>
           <div className="px-4 py-3 space-y-0.5 text-body-sm text-on-surface-variant">
-            <div>This week: {weekDays} {weekDays === 1 ? "day" : "days"} · {week.reviewed + week.fresh} moves · {minutes(week.active)}</div>
+            <div>This week: {weekDays} {weekDays === 1 ? "day" : "days"} · {week.reviewed + week.fresh} moves{week.difficult ? ` · ${week.difficult} difficult (${week.cleared} cleared)` : ""} · {minutes(week.active)}</div>
             {running > 0 && <div>{running} {running === 1 ? "day" : "days"} running</div>}
-            {difficult != null && difficult > 0 && <div>{difficult} difficult {difficult === 1 ? "move" : "moves"} — missed three times after learning, looked at and tested first in the Study</div>}
+            {difficult != null && difficult > 0 && <div>Difficult moves left now: {difficult} — missed three times after learning, looked at and tested first in the Study</div>}
           </div>
           {/* The days, the newest first: by book and chapter when opened. */}
           <ul className="divide-y divide-outline/30 border-t border-outline/40">
