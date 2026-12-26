@@ -214,12 +214,17 @@ export default function DifficultRun({ items, label, store, conflicts, log, onDo
       return true;
     }
     if (phase === "missed") {
-      if (!same(uci, item.node.uci)) return false;
+      if (!same(uci, item.node.uci) || moving.current) return false;
       setNote(null);
-      // Asked again at the end.
+      // The move played on the board, then on half a second later; asked
+      // again at the end.
+      moving.current = true;
+      try { const b = new Chess(item.fen); b.move(item.node.san); setFen(b.fen()); } catch { /* the position stays */ }
+      setLastMove(sq(uci));
       const q = [...queue, queue[qAt]];
       setQueue(q);
-      nextInTest(q, qAt);
+      const at = qAt;
+      timer.current = window.setTimeout(() => { moving.current = false; nextInTest(q, at); }, 500);
       return true;
     }
     if (phase !== "ask") return false;
