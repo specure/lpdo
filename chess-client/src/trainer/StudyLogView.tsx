@@ -71,7 +71,7 @@ export default function StudyLogView({ onClose }: { onClose: () => void }) {
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto">
         {entries.length === 0 ? (
-          <p className="p-4 text-body-md text-on-surface-variant">Nothing studied yet: each Study and drill on this phone is kept here, for {LOG_DAYS} days.</p>
+          <p className="p-4 text-body-md text-on-surface-variant">Nothing studied yet: each Study and drill on this phone is kept here, for {LOG_DAYS} days — and on your server for good, when linked.</p>
         ) : (<>
           {/* The last 30 days: a bar a day, reviewed below, new on top. */}
           <div className="px-4 pt-3">

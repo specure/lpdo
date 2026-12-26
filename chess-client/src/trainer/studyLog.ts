@@ -1,4 +1,5 @@
-// The study log (#327), kept on this device: what was studied each day —
+// The study log (#327), kept on this device — and, when the phone is linked,
+// on the server too, for good (sync.ts): what was studied each day —
 // a book's Study (its rounds) or a chapter's drill — the moves reviewed and
 // learnt, the first answers right and missed, and the time spent (between
 // answers, long pauses left out). The last 30 days are kept. A book's rounds
@@ -72,6 +73,25 @@ const bookKey = (book: string, color: Side, day = localDay()) => `${day}|${color
 
 /** The sessions of the last 30 days, the newest first. */
 export const logEntries = (): LogEntry[] => read().entries.slice().sort((a, b) => b.start - a.start);
+
+/** The sessions answered in after `after` (ms): to be sent to the server. */
+export const changedSince = (after: number): LogEntry[] => read().entries.filter((e) => e.end > after);
+
+/** The server's sessions taken in: those not here added, and those with
+ *  later answers than here replacing these (the last 30 days kept). */
+export function mergeEntries(remote: LogEntry[]): number {
+  const l = read();
+  const byId = new Map(l.entries.map((e, i) => [e.id, i]));
+  let n = 0;
+  for (const r of remote) {
+    if (!r || typeof r.id !== "string" || typeof r.day !== "string" || typeof r.end !== "number") continue;
+    const i = byId.get(r.id);
+    if (i === undefined) { byId.set(r.id, l.entries.length); l.entries.push(r); n++; }
+    else if (l.entries[i].end < r.end) { l.entries[i] = r; n++; }
+  }
+  if (n) write(l);
+  return n;
+}
 
 /** A book's Study today, summed over its sessions. */
 export function studiedToday(book: string, color: Side): { rounds: number; reviewed: number; fresh: number } {

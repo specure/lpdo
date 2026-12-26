@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Study log kept on the server** — a linked phone sends its study log on
+  each sync, and the server keeps every session for good; a phone whose
+  storage was cleared gets its last 30 days back at the next sync.
 - **Analysis page** — a new **Analysis** page follows your own games through an
   analysis, as cards in five columns:
   - **To analyse**;
