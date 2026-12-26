@@ -10,14 +10,17 @@ import { cachedPackage, narrowBook } from "../../lib/bookReviewDesk";
 import { conflictIndex, getDrillConflicts, getDrillToday, serverCardStore, shareSettings, type ConflictIndex } from "../../lib/drillServer";
 import { dayStart } from "../../trainer/drill";
 import StudyRun, { type StudyChapter } from "../../trainer/StudyRun";
+import DifficultRun, { type DifficultBook } from "../../trainer/DifficultRun";
 
-export default function StudyDialog({ bookId, onClose }: { bookId: number; onClose: () => void }) {
+export default function StudyDialog({ bookId, difficult, onClose }: { bookId: number; difficult?: boolean; onClose: () => void }) {
   const store = useMemo(() => serverCardStore(), []);
   const [chapters, setChapters] = useState<StudyChapter[] | null>(null);
   const [book, setBook] = useState<{ name: string; color: "white" | "black" } | null>(null);
   const [conflicts, setConflicts] = useState<ConflictIndex | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [outside, setOutside] = useState(0);
+  // The Difficult drill: the book's active chapters, all of them.
+  const [all, setAll] = useState<DifficultBook[] | null>(null);
 
   // The chapters, as the day stands when the study starts.
   useEffect(() => {
@@ -31,6 +34,7 @@ export default function StudyDialog({ bookId, onClose }: { bookId: number; onClo
         if (gone) return;
         setConflicts(conflictIndex(cs));
         if (all) setBook({ name: all.name, color: all.color });
+        setAll(all ? [{ book: all.name, color: all.color, chapters: all.chapters.map((c) => ({ id: c.chapter_id, name: c.name })) }] : []);
         setOutside(narrowed?.outside ?? 0);
         setChapters(narrowed?.book.chapters.map((c) => ({ id: c.chapter_id, name: c.name, due: c.due, fresh: c.fresh })) ?? []);
       } catch (e) { if (!gone) setError(String(e)); }
@@ -47,7 +51,9 @@ export default function StudyDialog({ bookId, onClose }: { bookId: number; onClo
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40" onClick={onClose}>
       <div className="w-[min(72rem,94vw)] h-[min(48rem,92vh)] rounded-xl overflow-hidden shadow-2xl bg-surface" onClick={(e) => e.stopPropagation()}>
-        {chapters ? (
+        {difficult && chapters && all ? (
+          <DifficultRun title={book?.name ?? ""} books={all} load={cachedPackage} store={store} conflicts={conflicts} onClose={onClose} />
+        ) : chapters ? (
           <StudyRun book={book?.name ?? ""} color={book?.color ?? "white"} chapters={chapters} load={cachedPackage} outside={outside} store={store} conflicts={conflicts} onClose={onClose} />
         ) : (
           <div className="h-full flex flex-col items-center justify-center gap-3 px-6 text-body-md text-on-surface-variant">

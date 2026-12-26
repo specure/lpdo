@@ -1706,6 +1706,11 @@ async fn drill_cards_handler(State(state): State<AppState>) -> ApiResult<std::co
     state.reads.run(|conn| crate::drill::cards(conn).map(Json).map_err(db_err)).await
 }
 
+/// The moves played instead at a miss, by card, with how often.
+async fn drill_played_handler(State(state): State<AppState>) -> ApiResult<std::collections::BTreeMap<String, std::collections::BTreeMap<String, i64>>> {
+    state.reads.run(|conn| crate::drill::played(conn).map(Json).map_err(db_err)).await
+}
+
 #[derive(Deserialize)]
 struct DrillImportBody {
     cards: std::collections::BTreeMap<String, crate::drill::Card>,
@@ -3422,6 +3427,7 @@ pub async fn run(
         .route("/repertoire/settings",                 get(repertoire_settings_handler).put(repertoire_settings_put_handler))
         .route("/drill/reviews",                       post(drill_record_handler))
         .route("/drill/cards",                         get(drill_cards_handler))
+        .route("/drill/played",                        get(drill_played_handler))
         .route("/drill/import",                        post(drill_import_handler))
         .route("/drill/today",                         get(drill_today_handler))
         .route("/push/key",                            get(push_key_handler))

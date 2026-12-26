@@ -23,10 +23,20 @@ use serde::{Deserialize, Serialize};
 
 /// Days to the next review, by box (`INTERVAL_DAYS` in the trainer).
 pub const INTERVAL_DAYS: [i64; 7] = [0, 1, 3, 7, 14, 30, 60];
+/// A difficult move's days, by box (`HARD_DAYS` in the trainer): a denser
+/// climb. A right answer at its last box (13 days) clears the move: it goes
+/// on from the normal ladder's `CLEARED_BOX` (14 days; next, 30).
+pub const HARD_DAYS: [i64; 8] = [0, 1, 1, 2, 3, 5, 8, 13];
+pub const CLEARED_BOX: i64 = 4;
+/// Misses after learning (a miss with the card at box 1 or more) that make a
+/// move difficult — counted since it was learnt or last cleared.
+pub const HARD_LAPSES: i64 = 2;
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// A card's schedule, as the trainer has it. Times in ms since the epoch.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// `lapses`: misses after learning since learnt or last cleared; `hard`: a
+/// difficult move, on the denser ladder.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Card {
     #[serde(rename = "box")]
     pub level: i64,
@@ -34,6 +44,10 @@ pub struct Card {
     pub right: i64,
     pub wrong: i64,
     pub last: i64,
+    #[serde(default)]
+    pub lapses: i64,
+    #[serde(default)]
+    pub hard: bool,
 }
 
 /// What happened to a card.
@@ -68,6 +82,9 @@ pub struct Event {
     pub kind: Kind,
     #[serde(default)]
     pub device: Option<String>,
+    /// A miss: the move played instead, in SAN.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub played: Option<String>,
     /// For an import: the card as it stood.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<Card>,
@@ -75,19 +92,33 @@ pub struct Event {
 
 /// A card after an answer (`review` in the trainer). A right answer to a
 /// card not yet due — met on the way to one that is — keeps its schedule; a
-/// wrong one always sends it back.
+/// wrong one always sends it back. A miss after learning (at box 1 or more)
+/// is a lapse; the second since learnt or last cleared makes the move
+/// difficult: its boxes are then `HARD_DAYS` apart, until a right answer at
+/// the last clears it.
 pub fn review(card: Option<Card>, correct: bool, now: i64) -> Card {
-    let c = card.unwrap_or(Card { level: 0, due: now, right: 0, wrong: 0, last: now });
-    if !correct { return Card { level: 0, due: now, wrong: c.wrong + 1, last: now, ..c }; }
+    let c = card.unwrap_or(Card { due: now, last: now, ..Card::default() });
+    if !correct {
+        let lapses = if c.level >= 1 { c.lapses + 1 } else { c.lapses };
+        return Card { level: 0, due: now, wrong: c.wrong + 1, last: now, lapses, hard: c.hard || lapses >= HARD_LAPSES, ..c };
+    }
     if card.is_some_and(|k| k.due > now) { return Card { right: c.right + 1, last: now, ..c }; }
-    let level = (if card.is_some() { c.level } else { 0 } + 1).min(INTERVAL_DAYS.len() as i64 - 1);
+    let up = if card.is_some() { c.level } else { 0 } + 1;
+    if c.hard {
+        let last = HARD_DAYS.len() as i64 - 1;
+        if up >= last {
+            return Card { level: CLEARED_BOX, due: now + HARD_DAYS[last as usize] * DAY_MS, right: c.right + 1, last: now, lapses: 0, hard: false, ..c };
+        }
+        return Card { level: up, due: now + HARD_DAYS[up as usize] * DAY_MS, right: c.right + 1, last: now, ..c };
+    }
+    let level = up.min(INTERVAL_DAYS.len() as i64 - 1);
     Card { level, due: now + INTERVAL_DAYS[level as usize] * DAY_MS, right: c.right + 1, last: now, ..c }
 }
 
 /// A card after an event. A move shown that was met before keeps its card.
 pub fn apply(card: Option<Card>, kind: Kind, at: i64, state: Option<Card>) -> Option<Card> {
     match kind {
-        Kind::Shown => Some(card.unwrap_or(Card { level: 0, due: at, right: 0, wrong: 0, last: at })),
+        Kind::Shown => Some(card.unwrap_or(Card { due: at, last: at, ..Card::default() })),
         Kind::Right => Some(review(card, true, at)),
         Kind::Wrong => Some(review(card, false, at)),
         Kind::Import => state.or(card),
@@ -107,9 +138,9 @@ pub fn record(conn: &Connection, events: &[Event]) -> Result<BTreeMap<String, Ca
     for e in events {
         let s = e.state;
         let n = conn.execute(
-            "INSERT INTO drill_events (id, card, at_ms, kind, device, box, due, right_n, wrong_n, last)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
-            duckdb::params![e.id, e.card, e.at, e.kind.as_str(), e.device,
+            "INSERT INTO drill_events (id, card, at_ms, kind, device, played, box, due, right_n, wrong_n, last)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
+            duckdb::params![e.id, e.card, e.at, e.kind.as_str(), e.device, e.played.as_deref().map(|p| p.chars().take(12).collect::<String>()),
                 s.map(|c| c.level), s.map(|c| c.due), s.map(|c| c.right), s.map(|c| c.wrong), s.map(|c| c.last)],
         )?;
         if n > 0 && !touched.contains(&e.card) { touched.push(e.card.clone()); }
@@ -127,7 +158,7 @@ fn replay(conn: &Connection, key: &str) -> Result<Option<Card>> {
     let mut st = conn.prepare("SELECT kind, at_ms, box, due, right_n, wrong_n, last FROM drill_events WHERE card = ? ORDER BY at_ms, id")?;
     let rows = st.query_map(duckdb::params![key], |r| {
         let state = match (r.get::<_, Option<i64>>(2)?, r.get::<_, Option<i64>>(3)?, r.get::<_, Option<i64>>(4)?, r.get::<_, Option<i64>>(5)?, r.get::<_, Option<i64>>(6)?) {
-            (Some(level), Some(due), Some(right), Some(wrong), Some(last)) => Some(Card { level, due, right, wrong, last }),
+            (Some(level), Some(due), Some(right), Some(wrong), Some(last)) => Some(Card { level, due, right, wrong, last, ..Card::default() }),
             _ => None,
         };
         Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, state))
@@ -139,20 +170,67 @@ fn replay(conn: &Connection, key: &str) -> Result<Option<Card>> {
         card = apply(card, kind, at, state);
     }
     conn.execute("DELETE FROM drill_cards WHERE card = ?", duckdb::params![key])?;
-    if let Some(c) = card {
-        conn.execute(
-            "INSERT INTO drill_cards (card, box, due, right_n, wrong_n, last) VALUES (?, ?, ?, ?, ?, ?)",
-            duckdb::params![key, c.level, c.due, c.right, c.wrong, c.last],
-        )?;
-    }
+    if let Some(c) = card { keep_card(conn, key, &c)?; }
     Ok(card)
+}
+
+fn keep_card(conn: &Connection, key: &str, c: &Card) -> Result<()> {
+    conn.execute(
+        "INSERT INTO drill_cards (card, box, due, right_n, wrong_n, last, lapses, hard) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        duckdb::params![key, c.level, c.due, c.right, c.wrong, c.last, c.lapses, c.hard],
+    )?;
+    Ok(())
+}
+
+/// Every card worked out again from all the events — once, when the rules
+/// changed (the difficult moves, #327): the cards table made anew.
+pub fn rebuild_all(conn: &Connection) -> Result<usize> {
+    let mut st = conn.prepare("SELECT card, kind, at_ms, box, due, right_n, wrong_n, last FROM drill_events ORDER BY card, at_ms, id")?;
+    let rows = st.query_map([], |r| {
+        let state = match (r.get::<_, Option<i64>>(3)?, r.get::<_, Option<i64>>(4)?, r.get::<_, Option<i64>>(5)?, r.get::<_, Option<i64>>(6)?, r.get::<_, Option<i64>>(7)?) {
+            (Some(level), Some(due), Some(right), Some(wrong), Some(last)) => Some(Card { level, due, right, wrong, last, ..Card::default() }),
+            _ => None,
+        };
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, state))
+    })?;
+    let mut out: BTreeMap<String, Card> = BTreeMap::new();
+    let mut at: Option<(String, Option<Card>)> = None;
+    for row in rows {
+        let (key, kind, t, state) = row?;
+        let Some(kind) = Kind::parse(&kind) else { continue };
+        if at.as_ref().is_some_and(|(k, _)| *k != key) {
+            if let Some((k, Some(c))) = at.take() { out.insert(k, c); }
+        }
+        let prev = at.take().filter(|(k, _)| *k == key).and_then(|(_, c)| c);
+        at = Some((key, apply(prev, kind, t, state)));
+    }
+    if let Some((k, Some(c))) = at { out.insert(k, c); }
+    drop(st);
+    conn.execute_batch("DELETE FROM drill_cards")?;
+    for (k, c) in &out { keep_card(conn, k, c)?; }
+    Ok(out.len())
 }
 
 /// Every card.
 pub fn cards(conn: &Connection) -> Result<BTreeMap<String, Card>> {
-    let mut st = conn.prepare("SELECT card, box, due, right_n, wrong_n, last FROM drill_cards")?;
-    let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, Card { level: r.get(1)?, due: r.get(2)?, right: r.get(3)?, wrong: r.get(4)?, last: r.get(5)? })))?;
+    let mut st = conn.prepare("SELECT card, box, due, right_n, wrong_n, last, lapses, hard FROM drill_cards")?;
+    let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, Card {
+        level: r.get(1)?, due: r.get(2)?, right: r.get(3)?, wrong: r.get(4)?, last: r.get(5)?, lapses: r.get(6)?, hard: r.get(7)?,
+    })))?;
     let out: BTreeMap<String, Card> = rows.collect::<duckdb::Result<_>>()?;
+    Ok(out)
+}
+
+/// The moves played instead at a miss, by card: each move and how often —
+/// the misses since the trainer kept them.
+pub fn played(conn: &Connection) -> Result<BTreeMap<String, BTreeMap<String, i64>>> {
+    let mut st = conn.prepare("SELECT card, played, COUNT(*) FROM drill_events WHERE kind = 'wrong' AND played IS NOT NULL GROUP BY card, played")?;
+    let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?)))?;
+    let mut out: BTreeMap<String, BTreeMap<String, i64>> = BTreeMap::new();
+    for row in rows {
+        let (card, san, n) = row?;
+        out.entry(card).or_default().insert(san, n);
+    }
     Ok(out)
 }
 
@@ -165,7 +243,7 @@ pub fn import(conn: &Connection, cards: &BTreeMap<String, Card>, device: Option<
     drop(st);
     let events: Vec<Event> = cards.iter().filter(|(k, _)| !known.contains(*k)).map(|(k, c)| Event {
         id: format!("import:{}:{k}", device.unwrap_or("?")), card: k.clone(), at: c.last, kind: Kind::Import,
-        device: device.map(str::to_string), state: Some(*c),
+        device: device.map(str::to_string), played: None, state: Some(*c),
     }).collect();
     let n = events.len();
     record(conn, &events)?;
@@ -300,6 +378,8 @@ pub struct BookToday {
     /// Due cards across the book, each counted once (a move in two chapters
     /// is one card).
     pub due: usize,
+    /// Difficult cards across the book (each once), due or not.
+    pub hard: usize,
     pub learning_chapter_id: Option<i64>,
     pub chapters: Vec<ChapterToday>,
 }
@@ -318,10 +398,12 @@ pub fn today(conn: &Connection, now: i64, since: i64) -> Result<Today> {
     let mut books = Vec::new();
     for b in active_books(conn)? {
         let mut due_cards = HashSet::new();
+        let mut hard_cards = HashSet::new();
         let mut chapters = Vec::new();
         for (c, moves) in &b.chapters {
             let (mut due, mut fresh) = (0, 0);
             for m in moves {
+                if cards.get(&m.card).is_some_and(|k| k.hard) { hard_cards.insert(m.card.clone()); }
                 match cards.get(&m.card) {
                     Some(k) if k.due <= now => { due += 1; due_cards.insert(m.card.clone()); }
                     Some(_) => {}
@@ -332,7 +414,7 @@ pub fn today(conn: &Connection, now: i64, since: i64) -> Result<Today> {
         }
         // A learning chapter that is no longer the book's (moved, deleted) is none.
         let learning = b.book.learning_chapter_id.filter(|id| b.chapters.iter().any(|(c, _)| c.id == *id));
-        books.push(BookToday { book_id: b.book.id, name: b.book.name.clone(), color: b.book.color.clone(), due: due_cards.len(), learning_chapter_id: learning, chapters });
+        books.push(BookToday { book_id: b.book.id, name: b.book.name.clone(), color: b.book.color.clone(), due: due_cards.len(), hard: hard_cards.len(), learning_chapter_id: learning, chapters });
     }
     Ok(Today { new_today: new_since(conn, since)?, books })
 }
@@ -400,14 +482,14 @@ mod tests {
     const T: i64 = 1_700_000_000_000;
 
     fn ev(id: &str, card: &str, at: i64, kind: Kind) -> Event {
-        Event { id: id.into(), card: card.into(), at, kind, device: None, state: None }
+        Event { id: id.into(), card: card.into(), at, kind, device: None, played: None, state: None }
     }
 
     // The trainer's rules (drill.ts `review`, `introduce`).
     #[test]
     fn the_schedule_is_the_trainers() {
         let c = review(None, true, T);
-        assert_eq!(c, Card { level: 1, due: T + DAY_MS, right: 1, wrong: 0, last: T });
+        assert_eq!(c, Card { level: 1, due: T + DAY_MS, right: 1, wrong: 0, last: T, ..Card::default() });
         // Right before due: the schedule kept, the answer counted.
         let early = review(Some(c), true, T + 1000);
         assert_eq!(early, Card { right: 2, last: T + 1000, ..c });
@@ -416,15 +498,64 @@ mod tests {
         assert_eq!((on.level, on.due), (2, T + DAY_MS + 3 * DAY_MS));
         // Wrong: back to box 0, due at once.
         let miss = review(Some(on), false, T + 2 * DAY_MS);
-        assert_eq!(miss, Card { level: 0, due: T + 2 * DAY_MS, right: 2, wrong: 1, last: T + 2 * DAY_MS });
+        assert_eq!(miss, Card { level: 0, due: T + 2 * DAY_MS, right: 2, wrong: 1, last: T + 2 * DAY_MS, lapses: 1, hard: false });
         // The top box stays the top.
-        let mut k = Card { level: 6, due: T, right: 9, wrong: 0, last: T };
+        let mut k = Card { level: 6, due: T, right: 9, wrong: 0, last: T, ..Card::default() };
         k = review(Some(k), true, T);
         assert_eq!((k.level, k.due), (6, T + 60 * DAY_MS));
         // Shown: due at once; shown again, kept.
         let s = apply(None, Kind::Shown, T, None).unwrap();
-        assert_eq!(s, Card { level: 0, due: T, right: 0, wrong: 0, last: T });
+        assert_eq!(s, Card { level: 0, due: T, right: 0, wrong: 0, last: T, ..Card::default() });
         assert_eq!(apply(Some(on), Kind::Shown, T + 5, None), Some(on));
+    }
+
+    // The difficult moves (drill.ts, the same cases).
+    #[test]
+    fn a_move_missed_twice_after_learning_is_difficult_until_cleared() {
+        let d = DAY_MS;
+        // Learnt: shown, right (box 1, tomorrow).
+        let mut c = apply(None, Kind::Shown, T, None).unwrap();
+        c = review(Some(c), true, T);
+        assert_eq!((c.level, c.lapses, c.hard), (1, 0, false));
+        // Missed the next day: a lapse; again in the same session (box 0): not another.
+        c = review(Some(c), false, T + d);
+        c = review(Some(c), false, T + d + 1);
+        assert_eq!((c.level, c.lapses, c.hard), (0, 1, false));
+        // Right at once (due): box 1, the normal ladder.
+        c = review(Some(c), true, T + d + 2);
+        assert_eq!((c.level, c.due), (1, T + d + 2 + d));
+        // Missed again the next day: difficult.
+        c = review(Some(c), false, T + 2 * d);
+        assert_eq!((c.lapses, c.hard), (2, true));
+        // The dense ladder: 1, 1, 2, 3, 5, 8, then 13 days — and cleared.
+        let mut t = T + 2 * d;
+        let mut gaps = Vec::new();
+        for _ in 0..7 {
+            let before = c.hard;
+            c = review(Some(c), true, t);
+            gaps.push(((c.due - t) / d, before && !c.hard));
+            t = c.due;
+        }
+        assert_eq!(gaps, vec![(1, false), (1, false), (2, false), (3, false), (5, false), (8, false), (13, true)]);
+        assert_eq!((c.level, c.lapses, c.hard), (CLEARED_BOX, 0, false));
+        // Then the normal ladder: 30 days.
+        c = review(Some(c), true, t);
+        assert_eq!(c.due - t, 30 * d);
+        t = c.due;
+        // Cleared, one miss: the normal start; a second: difficult again.
+        c = review(Some(c), false, t);
+        assert_eq!((c.lapses, c.hard), (1, false));
+        c = review(Some(c), true, t + 1);
+        assert_eq!(c.due - (t + 1), d);
+        c = review(Some(c), false, t + d);
+        assert!(c.hard);
+        // A difficult move missed: back to its ladder's start, still difficult.
+        c = review(Some(c), true, t + d + 1);
+        c = review(Some(c), false, t + 2 * d + 1);
+        assert_eq!((c.level, c.hard), (0, true));
+        // A miss while new (box 0) is no lapse.
+        let n = review(Some(apply(None, Kind::Shown, T, None).unwrap()), false, T);
+        assert_eq!(n.lapses, 0);
     }
 
     fn db() -> Connection {
@@ -451,9 +582,33 @@ mod tests {
     }
 
     #[test]
+    fn the_cards_are_worked_out_again_from_old_tables_and_the_misses_kept() {
+        let conn = Connection::open_in_memory().unwrap();
+        // A database from before: the cards table without lapses or hard.
+        conn.execute_batch("CREATE TABLE drill_cards (card VARCHAR PRIMARY KEY, box BIGINT NOT NULL, due BIGINT NOT NULL, right_n BIGINT NOT NULL, wrong_n BIGINT NOT NULL, last BIGINT NOT NULL);
+            CREATE TABLE drill_events (id VARCHAR PRIMARY KEY, card VARCHAR NOT NULL, at_ms BIGINT NOT NULL, kind VARCHAR NOT NULL, device VARCHAR, box BIGINT, due BIGINT, right_n BIGINT, wrong_n BIGINT, last BIGINT);").unwrap();
+        let d = DAY_MS;
+        for (i, (k, at)) in [("shown", T), ("right", T + 1), ("wrong", T + d), ("right", T + d + 1), ("wrong", T + 2 * d)].iter().enumerate() {
+            conn.execute("INSERT INTO drill_events (id, card, at_ms, kind) VALUES (?, 'k', ?, ?)", duckdb::params![format!("e{i}"), at, k]).unwrap();
+        }
+        conn.execute("INSERT INTO drill_events (id, card, at_ms, kind) VALUES ('o', 'other', ?, 'shown')", duckdb::params![T]).unwrap();
+        crate::db::schema::init(&conn).unwrap();
+        let cs = cards(&conn).unwrap();
+        assert_eq!(cs.len(), 2);
+        assert!(cs["k"].hard);
+        // A miss with the move played: counted by move.
+        let mut e = ev("m1", "k", T + 3 * d, Kind::Wrong);
+        e.played = Some("Bc4".into());
+        let mut e2 = ev("m2", "k", T + 4 * d, Kind::Wrong);
+        e2.played = Some("Bc4".into());
+        record(&conn, &[e, e2]).unwrap();
+        assert_eq!(played(&conn).unwrap()["k"]["Bc4"], 2);
+    }
+
+    #[test]
     fn an_import_is_the_cards_start_and_history_wins_over_it() {
         let conn = db();
-        let old = Card { level: 3, due: T + 5 * DAY_MS, right: 4, wrong: 1, last: T };
+        let old = Card { level: 3, due: T + 5 * DAY_MS, right: 4, wrong: 1, last: T, ..Card::default() };
         let mut cs = BTreeMap::new();
         cs.insert("a".to_string(), old);
         cs.insert("b".to_string(), old);

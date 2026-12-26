@@ -6,7 +6,7 @@
 // they stay.
 
 import type { LpdoChapter } from "../trainer/format";
-import { applyEvent, storePositions, type Card, type CardStore } from "../trainer/drill";
+import { applyEvent, storePositions, type Card, type CardStore, type Played } from "../trainer/drill";
 
 const DB = "lpdo-trainer";
 const CHAPTERS = "chapters";
@@ -66,7 +66,16 @@ export const cardStore: CardStore = {
   record: async (e) => {
     const before = await run<Card | undefined>(CARDS, "readonly", (s) => s.get(e.card));
     await run(CARDS, "readwrite", (s) => s.put(applyEvent(before, e.kind, e.at), e.card));
+    // A miss: the move played instead, counted (the server's, all devices',
+    // taken in at the next sync).
+    if (e.kind === "wrong" && e.played) {
+      const p = (await getMeta<Played>("played")) ?? {};
+      const m = (p[e.card] ??= {});
+      m[e.played] = (m[e.played] ?? 0) + 1;
+      await putMeta("played", p);
+    }
   },
+  played: async () => (await getMeta<Played>("played")) ?? {},
 };
 
 /** The list's settings: the favourite chapters (by id), only those shown,

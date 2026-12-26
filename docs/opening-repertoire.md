@@ -277,6 +277,30 @@ missed it comes back in the same session. Only what is due is asked: a move you
 know and is not due is played by itself, quickly, so a line starts where there
 is something to practise.
 
+### Difficult moves
+
+A move you miss **twice after learning it** — a miss once you had it right,
+a day later or more; misses while it is still new do not count — becomes a
+**difficult move**. It comes back more often: after a miss as any move, then
+1, 1, 2, 3, 5, 8 and 13 days (the normal moves: 1, 3, 7, 14, 30, 60). Right
+at 13 days, it is cleared and goes on as a normal move (30, then 60 days). A
+cleared move missed once starts over as a normal move; missed twice, it is
+difficult again. The server works this out from all your answers, so moves
+you have been missing are difficult from the start.
+
+In a book's **Study**, the difficult moves due come first. **Difficult · 4**
+beside **Study** (on the phone in the open book, and **Difficult moves**
+above the books for all the books shown; on the desktop in the book's
+heading) practises them whether due or not, up to 20, those due first, each
+in its line: a right answer before a move is due is practice — its schedule
+kept — and a miss counts. The drill says "Your move — a difficult one".
+
+At a miss the trainer keeps the move you played. The next time it tells you
+the habit: "The book move is Bb5. You have played Bc4 here 2 times. Bc4 is
+your move after 1.e4 e5 2.Nf3 d6 3.d4 exd4." — the line in the chapter where
+your wrong move is the right one, a mix-up between two lines being the usual
+cause. The phone's **Log** says how many difficult moves you have.
+
 A move you have not met yet is **new**: it is shown first — the book's move
 with an arrow, and how it stands among the moves played there (the most
 played or a rare one, a surprise for the opponent, with each move's share and

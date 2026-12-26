@@ -6,11 +6,11 @@
 // the next one.
 
 import { apiGet, postJson, putJson } from "../api";
-import { applySettings, currentSettings, localCardStore, setSettingsSink, type Card, type CardStore, type DrillEvent, type DrillSettings } from "../trainer/drill";
+import { applySettings, currentSettings, localCardStore, setSettingsSink, type Card, type CardStore, type DrillEvent, type DrillSettings, type Played } from "../trainer/drill";
 
 /** Today's work, as the server counts it: by active book and chapter. */
 export interface ChapterToday { chapter_id: number; name: string; due: number; fresh: number; total: number }
-export interface BookToday { book_id: number; name: string; color: "white" | "black"; due: number; learning_chapter_id: number | null; chapters: ChapterToday[] }
+export interface BookToday { book_id: number; name: string; color: "white" | "black"; due: number; hard?: number; learning_chapter_id: number | null; chapters: ChapterToday[] }
 export interface DrillToday { new_today: number; books: BookToday[] }
 
 /** A position where one's active books (or chapters) disagree on one's move. */
@@ -79,5 +79,6 @@ export function serverCardStore(): CardStore {
     },
     record: (e) => send([e]),
     newToday: async (since) => (await getDrillToday(since)).new_today,
+    played: () => apiGet<Played>("/drill/played").catch(() => ({})),
   };
 }

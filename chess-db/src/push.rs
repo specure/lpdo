@@ -418,7 +418,7 @@ mod tests {
         );
     }
 
-    fn card(due: i64) -> Card { Card { level: 1, due, right: 1, wrong: 0, last: 0 } }
+    fn card(due: i64) -> Card { Card { level: 1, due, right: 1, wrong: 0, last: 0, ..Card::default() } }
 
     fn sub(books: Vec<WatchBook>, threshold: i64) -> Sub {
         Sub { endpoint: "https://push.example/x".into(), keys: Keys { p256dh: String::new(), auth: String::new() }, threshold, books, notified: vec![] }

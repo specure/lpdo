@@ -25,7 +25,7 @@ import { bareSan, hasComments, type Eval, type LpdoChapter, type PNode } from ".
 import {
   COVERAGE_CHOICES, NEW_PER_DAY_CHOICES, applyEvent, buildDrill, cardCounts, dayStart, describeBookMove, drillCoverage, drillCut, drillEvent, fenAfter, lineOver,
   matchOwn, newPerDay, newToday, nextMoves, nextStep, opponentMove, saveCoverage, saveCut, saveNewPerDay, saveNewToday, sideToMove,
-  type Card, type CardStore, type EventKind, type NewToday,
+  type Card, type CardStore, type EventKind, type NewToday, type Played,
 } from "./drill";
 import DrillBoard, { BRANCH_COLOR, HINT_COLOR } from "./DrillBoard";
 import { DRAW_COLORS } from "../lib/parseAnnotations";
@@ -53,6 +53,10 @@ interface Props {
    *  due only on lines the settings leave out, not asked — told. */
   study?: {
     learn: boolean; keys?: Set<string>; newKeys?: string[]; label: string;
+    /** The Difficult drill: `keys` asked whether due or not, each once
+     *  (again after a miss). A right answer before it is due is practice —
+     *  the schedule kept; a miss counts. */
+    practice?: boolean;
     onNext?: (done: { reviewed: number; fresh: number }) => void; nextLabel?: string; outside?: number;
     /** The round: which, what its steps before this one did, the moves due
      *  it asks and the new ones it takes (Infinity: no limit). */
@@ -188,6 +192,11 @@ const readLayer = (): Layer | null => { try { const v = localStorage.getItem(LAY
 /** A PGN colour code ("G", "R"…) as the desktop draws it. */
 const bookColor = (code: string) => (DRAW_COLORS.find((d) => d.code === code) ?? DRAW_COLORS[0]).rgba;
 const squares = (uci: string) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4) });
+/** A move in UCI as SAN, at `fen`; undefined where it cannot be played. */
+function sanOf(fen: string | undefined, uci: string): string | undefined {
+  if (!fen) return undefined;
+  try { return new Chess(fen).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.length > 4 ? uci[4] : undefined })?.san; } catch { return undefined; }
+}
 /** "+0.35", "−1.20", "#3", "−#2": an evaluation from White's side. */
 const fmtEval = (e: Eval) => ("mate" in e
   ? `${e.mate > 0 ? "" : "−"}#${Math.abs(e.mate)}`
@@ -254,7 +263,10 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
   const swipe = useRef<{ x: number; y: number; t: number; onBoard: boolean } | null>(null);
 
   const [loadError, setLoadError] = useState<string | null>(null);
+  // The moves played instead at misses, by card (all devices', where known).
+  const [playedBy, setPlayedBy] = useState<Played>({});
   useEffect(() => {
+    void store.played?.().then(setPlayedBy, () => {});
     void store.all().then((cs) => {
       // The store may have brought the settings shared with the other
       // devices: the drill as they set it.
@@ -290,6 +302,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
       const c = cs[k];
       if (c) {
         if (study && c.due <= now && !studyKeys.current.has(k)) (out ??= { ...cs })[k] = { ...c, due: Infinity };
+        else if (study?.practice && c.due > now && studyKeys.current.has(k) && !reviewed.current.has(k)) (out ??= { ...cs })[k] = { ...c, due: now };
       } else if (news && k !== next) {
         (out ??= { ...cs })[k] = { box: 0, due: Infinity, right: 0, wrong: 0, last: 0 };
       }
@@ -607,9 +620,10 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, anyLine, autoNext]);
 
-  /** An event kept, and the card as it now stands. */
-  const keep = (key: string, kind: EventKind) => {
-    const e = drillEvent(key, kind);
+  /** An event kept, and the card as it now stands (`played`: at a miss, the
+   *  move played instead). */
+  const keep = (key: string, kind: EventKind, played?: string) => {
+    const e = drillEvent(key, kind, Date.now(), played);
     const next = { ...(cards ?? {}), [key]: applyEvent(cards?.[key], kind, e.at) };
     setCards(next);
     void store.record(e);
@@ -617,14 +631,51 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
   };
 
   /** One's move answered: its card on, or back. */
-  const answer = (node: PNode, correct: boolean) => {
+  const answer = (node: PNode, correct: boolean, played?: string) => {
     const key = drill.cardOf.get(node);
     if (!key || !cards || answered.current.has(key)) return cards ?? {};
     answered.current.add(key);
     if (!metHere.current.has(key)) reviewed.current.add(key);
     log?.answer(key, correct);
     setTally((t) => (correct ? { ...t, right: t.right + 1 } : { ...t, wrong: t.wrong + 1 }));
-    return keep(key, correct ? "right" : "wrong");
+    if (!correct && played) {
+      setPlayedBy((p) => ({ ...p, [key]: { ...(p[key] ?? {}), [played]: (p[key]?.[played] ?? 0) + 1 } }));
+    }
+    return keep(key, correct ? "right" : "wrong", played);
+  };
+
+  /** A miss: what the history says — the move played instead before, and
+   *  where it is one's move in the chapter (a move from another line). */
+  const missHint = (asked: PNode, played: string | undefined): string => {
+    const key = drill.cardOf.get(asked);
+    if (!key || !played) return "";
+    const parts: string[] = [];
+    const before = playedBy[key]?.[played] ?? 0;
+    if (before >= 1) parts.push(`You have played ${played} here ${before + 1} times.`);
+    const there = ownMoveElsewhere(played, asked);
+    if (there) parts.push(`${played} is your move after ${there}.`);
+    return parts.length ? ` ${parts.join(" ")}` : "";
+  };
+
+  /** Where `san` is one's own move in the chapter, at another position than
+   *  `asked`'s: the moves to it, as text ("1.e4 e5 2.Nf3 Nc6"), the shortest. */
+  const ownMoveElsewhere = (san: string, asked: PNode): string | null => {
+    const want = bareSan(san);
+    const askedFen = drill.fenBefore.get(asked);
+    let best: PNode[] | null = null;
+    const walk = (level: PNode[], at: PNode[]) => {
+      for (const n of level) {
+        if (best && at.length >= best.length) continue;
+        const f = drill.fenBefore.get(n) ?? n.before;
+        if (n !== asked && f && f !== askedFen && bareSan(n.san) === want && sideToMove(at) === color) best = at;
+        walk(n.children, [...at, n]);
+      }
+    };
+    walk(chapter.tree, []);
+    if (!best) return null;
+    const moves: PNode[] = best;
+    if (!moves.length) return "the start";
+    return moves.map((m, i) => `${i % 2 === 0 ? `${i / 2 + 1}.` : ""}${m.san}`).join(" ");
   };
 
   /** The figures of the position at hand: the moves from it. */
@@ -683,9 +734,12 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
       setNote({ text: `${other.san} is ${whose}'s move here. This chapter plays another one — try again.`, tone: "info" });
       return false;
     }
-    answer(main, false);
+    const played = sanOf(drill.fenBefore.get(main), uci);
+    const hint = missHint(main, played);
+    answer(main, false, played);
     setMissedPlies((m) => (m.includes(path.length) ? m : [...m, path.length]));
-    setNote({ text: `The book move is ${describeBookMove(main, statsHere())}`, tone: "bad" });
+    const book = `The book move is ${describeBookMove(main, statsHere())}`;
+    setNote({ text: hint ? `${book}${/[.!?)]$/.test(book) ? "" : "."}${hint}` : book, tone: "bad" });
     setPhase("missed");
     setTarget(main);
     return false;
@@ -795,7 +849,10 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
   const status = phase === "loading" ? (loadError ? `Your cards could not be read: ${loadError}` : "Reading your cards…")
     : learning && reviewing ? `${learning.again ? "Learning again" : `Learning new moves${study?.round && Number.isFinite(study.round.news) ? ` (${study.round.fresh + taught.current} of ${study.round.news} learnt)` : ""}`} — ${path.length < (replaying?.length ?? 0) ? "step through (▶), then Test" : "now Test"}`
     : phase === "review" ? "" // the toggle and the steps say it
-    : phase === "own" ? (split ? `Your move — as in ${chapter.book.name}` : "Your move")
+    : phase === "own" ? (split ? `Your move — as in ${chapter.book.name}` : (() => {
+      const k = target ? drill.cardOf.get(target) : undefined;
+      return k && cards?.[k]?.hard ? "Your move — a difficult one" : "Your move";
+    })())
     : phase === "show" ? "New move — play it"
     : phase === "missed" ? "Play the book move"
     : phase === "opponent" || phase === "auto" ? "…"
