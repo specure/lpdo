@@ -725,6 +725,13 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
   }
 
   const counts = cards ? cardCounts(drill, cards, Date.now()) : null;
+  // A chapter's drill: the moves it has to do, as the cards stood when it
+  // began — those due, and the new ones the day still takes.
+  const planned = useMemo(() => {
+    if (!counts || study) return 0;
+    const fresh = perDay === 0 ? counts.fresh : Math.min(counts.fresh, Math.max(0, budget - today.met));
+    return counts.due + fresh;
+  }, [cards === null, study]); // eslint-disable-line react-hooks/exhaustive-deps
   /** A new move where one has learnt another of one's own before, in the
    *  same position — the book's move changed: that move, in SAN. */
   // The move: one shown, or — a stretch walked through — one's new move
@@ -797,6 +804,17 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
     openLineThrough([...path, n], path.length + 1);
   };
   const budgetUsed = perDay > 0 && today.met >= budget;
+  // A line being tested (the drill, a test again, a stretch's test): the
+  // tabs hidden, the progress in the header.
+  const testing = !reviewing && (phase === "own" || phase === "missed" || phase === "auto" || phase === "opponent");
+  const done = reviewed.current.size + taught.current;
+  const progress = study?.round
+    ? (study.learn
+      ? `New ${Math.min(study.round.fresh + taught.current, study.round.news)}${Number.isFinite(study.round.news) ? ` of ${study.round.news}` : ""}`
+      : `Move ${Math.min(study.round.reviewed + reviewed.current.size + (testing ? 1 : 0), study.round.reviews)} of ${study.round.reviews}`)
+    : planned
+      ? `Move ${Math.min(done + (testing ? 1 : 0), planned)} of ${planned}`
+      : null;
   const boardActive = phase === "own" || phase === "show" || phase === "missed";
   const mode: Mode = reviewing ? "review" : "test";
   const atEnd = phase === "lineEnd" || phase === "replayEnd";
@@ -945,6 +963,9 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
           <div className="text-body-md truncate short:text-label-md">{chapter.name}</div>
           <div className="text-label-sm text-on-surface-variant truncate short:min-w-0">{study ? `${study.label} · ` : ""}{chapter.book.name} · as {color === "white" ? "White" : "Black"}</div>
         </div>
+        {progress && !anyLine && (
+          <div className="text-label-sm text-on-surface tabular-nums whitespace-nowrap" title="The moves of this session: which one now, of how many">{progress}</div>
+        )}
         <div className="text-label-sm text-on-surface-variant tabular-nums whitespace-nowrap" title="This session: right · missed">
           <span className="text-success">{tally.right}</span> · <span className="text-error">{tally.wrong}</span>
         </div>
@@ -1055,7 +1076,9 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
           </div>
 
           {/* What there is to know, by kind; a dot where there is something
-              here now one might not expect. */}
+              here now one might not expect. Hidden while a line is tested —
+              the test asks from memory; the progress is in the header. */}
+          {!testing && (<>
           <div className="shrink-0 mt-1 px-2 flex border-b border-outline/40 overflow-x-auto" role="tablist">
             {TABS.map((t) => {
               const dot = (t.id === "comments" && !!comment) || (t.id === "engine" && !!lastPlayed?.engine) || (t.id === "reference" && bookChoice.length > 0);
@@ -1290,6 +1313,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
               </div>
             </>)}
           </div>
+          </>)}
         </div>
       </div>
     </div>
