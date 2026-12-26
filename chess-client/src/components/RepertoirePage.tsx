@@ -188,6 +188,8 @@ export default function RepertoirePage({ onOpenGame, open, onOpened }: Props) {
   // chapter, and where one's books disagree — read again when the books
   // change or a drill closes.
   const [reviewing, setReviewing] = useState<number | null>(null);
+  // Its Difficult drill instead of the study.
+  const [difficultMode, setDifficultMode] = useState(false);
   const [drillToday, setDrillToday] = useState<DrillToday | null>(null);
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const [showConflicts, setShowConflicts] = useState(false);
@@ -639,6 +641,7 @@ export default function RepertoirePage({ onOpenGame, open, onOpened }: Props) {
               total: narrowed?.id === book.id ? narrowed.total : undefined,
               conflicts: conflicts.filter((c) => c.moves.some((m) => m.sources.some((x) => x.book_id === book.id))).length,
               onReview: () => setReviewing(book.id),
+              onDifficult: () => { setDifficultMode(true); setReviewing(book.id); },
               onConflicts: () => setShowConflicts(true),
             }}
             onConvert={(ids) => convert(ids, true)}
@@ -727,7 +730,7 @@ export default function RepertoirePage({ onOpenGame, open, onOpened }: Props) {
   return (<>
     {preparingMerge && <PleaseWait text="Merging the chapters…" />}
     {drilling != null && <DrillDialog chapterId={drilling} onClose={() => { setDrilling(null); setDrillReload((n) => n + 1); }} />}
-    {reviewing != null && <StudyDialog bookId={reviewing} onClose={() => { setReviewing(null); setDrillReload((n) => n + 1); }} />}
+    {reviewing != null && <StudyDialog bookId={reviewing} difficult={difficultMode} onClose={() => { setReviewing(null); setDifficultMode(false); setDrillReload((n) => n + 1); }} />}
     {showConflicts && book && (
       <ConflictsDialog conflicts={conflicts} bookId={book.id} onClose={() => setShowConflicts(false)}
         onOpen={(chapterId, c) => { setShowConflicts(false); setOpenHere({ chapterId, key: c.key, moves: c.path, seq: Date.now() }); }} />
@@ -1231,7 +1234,7 @@ function ChaptersList({ book, busy, current, onPick, bookPicked, onPickBook, onM
    *  book today (null: not known — a server without it), how many
    *  positions its moves disagree with another active book's (or
    *  chapter's); the study started, the conflicts shown. */
-  drill?: { today: BookToday | null; total?: number; fresh?: number; outside?: number; conflicts: number; onReview: () => void; onConflicts: () => void };
+  drill?: { today: BookToday | null; total?: number; fresh?: number; outside?: number; conflicts: number; onReview: () => void; onDifficult: () => void; onConflicts: () => void };
   /** Which list: the chapters, or — with their own heading and commands —
    *  the model games (`book.chapters` holds the one or the other). */
   kind?: "chapters" | "models" | "reference";
@@ -1473,6 +1476,12 @@ function ChaptersList({ book, busy, current, onPick, bookPicked, onPickBook, onM
               <button onClick={drill.onConflicts} className="h-7 px-2 rounded-full text-label-md text-tertiary hover:bg-tertiary/8"
                 title={`${drill.conflicts} ${drill.conflicts === 1 ? "position where" : "positions where"} this book plays another move of yours than another active book or chapter — click to see them`}>
                 ≠ {drill.conflicts}
+              </button>
+            )}
+            {(drill.today.hard ?? 0) > 0 && (
+              <button onClick={drill.onDifficult} className={plain}
+                title={`Practise the book's ${drill.today.hard} difficult ${drill.today.hard === 1 ? "move" : "moves"} — missed twice after learning — whether due or not. A right answer before a move is due is practice; a miss counts.`}>
+                Difficult · {drill.today.hard}
               </button>
             )}
             <button onClick={drill.onReview} className={drill.today.due > 0 || !!drill.fresh ? tonal : plain}

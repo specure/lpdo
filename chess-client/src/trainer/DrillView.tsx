@@ -25,7 +25,7 @@ import { bareSan, hasComments, type Eval, type LpdoChapter, type PNode } from ".
 import {
   COVERAGE_CHOICES, NEW_PER_DAY_CHOICES, applyEvent, buildDrill, cardCounts, dayStart, describeBookMove, drillCoverage, drillCut, drillEvent, fenAfter, lineOver,
   matchOwn, newPerDay, newToday, nextMoves, nextStep, opponentMove, saveCoverage, saveCut, saveNewPerDay, saveNewToday, sideToMove,
-  type Card, type CardStore, type EventKind, type NewToday,
+  type Card, type CardStore, type EventKind, type NewToday, type Played,
 } from "./drill";
 import DrillBoard, { BRANCH_COLOR, HINT_COLOR } from "./DrillBoard";
 import { DRAW_COLORS } from "../lib/parseAnnotations";
@@ -33,6 +33,7 @@ import MoveStats from "./MoveStats";
 import { outsideNote, rankStretches } from "./bookReview";
 import type { LogSession } from "./studyLog";
 import { stretchFrom, stretchOf } from "./stretch";
+import { sanOf } from "./difficult";
 
 /** One of one's moves at a position where one's books disagree: the move,
  *  and the books and chapters that play it. */
@@ -61,7 +62,8 @@ interface Props {
     book?: (cards: Record<string, Card>) => { due: number; fresh: number };
   };
   /** Where one's books disagree on one's move, by position (its hash, as in
-   *  a card's key): another book's move played here is no miss. */
+   *  a card's key): another book's move played here is a miss all the same,
+   *  the note saying whose it is. */
   conflicts?: Map<string, OtherMove[]>;
   /** One's move at the end of `path` made the main one at its position —
    *  the chapter changed where it is kept, and the package in place (its
@@ -126,7 +128,7 @@ function LineText({ moves, missed, at, onPick, more }: { moves: PNode[]; missed:
  *  The line at hand in bold, the session's other lines plain, lines the
  *  coverage leaves out greyed, switched-off ones struck. The move at hand is
  *  marked and scrolled to. A move tapped: `pick` with the moves to it. */
-function Tree({ nodes, path, inSession, onLine, at, pick, depth = 0 }: {
+export function Tree({ nodes, path, inSession, onLine, at, pick, depth = 0 }: {
   nodes: PNode[]; path: PNode[]; inSession: Set<PNode>; onLine: Set<PNode>; at: PNode | null; pick: (path: PNode[]) => void; depth?: number;
 }) {
   const main: PNode[] = [];
@@ -189,7 +191,7 @@ const readLayer = (): Layer | null => { try { const v = localStorage.getItem(LAY
 const bookColor = (code: string) => (DRAW_COLORS.find((d) => d.code === code) ?? DRAW_COLORS[0]).rgba;
 const squares = (uci: string) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4) });
 /** "+0.35", "−1.20", "#3", "−#2": an evaluation from White's side. */
-const fmtEval = (e: Eval) => ("mate" in e
+export const fmtEval = (e: Eval) => ("mate" in e
   ? `${e.mate > 0 ? "" : "−"}#${Math.abs(e.mate)}`
   : `${e.cp > 0 ? "+" : e.cp < 0 ? "−" : ""}${(Math.abs(e.cp) / 100).toFixed(2)}`);
 
@@ -254,7 +256,10 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
   const swipe = useRef<{ x: number; y: number; t: number; onBoard: boolean } | null>(null);
 
   const [loadError, setLoadError] = useState<string | null>(null);
+  // The moves played instead at misses, by card (all devices', where known).
+  const [playedBy, setPlayedBy] = useState<Played>({});
   useEffect(() => {
+    void store.played?.().then(setPlayedBy, () => {});
     void store.all().then((cs) => {
       // The store may have brought the settings shared with the other
       // devices: the drill as they set it.
@@ -607,9 +612,10 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, anyLine, autoNext]);
 
-  /** An event kept, and the card as it now stands. */
-  const keep = (key: string, kind: EventKind) => {
-    const e = drillEvent(key, kind);
+  /** An event kept, and the card as it now stands (`played`: at a miss, the
+   *  move played instead). */
+  const keep = (key: string, kind: EventKind, played?: string) => {
+    const e = drillEvent(key, kind, Date.now(), played);
     const next = { ...(cards ?? {}), [key]: applyEvent(cards?.[key], kind, e.at) };
     setCards(next);
     void store.record(e);
@@ -617,15 +623,29 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
   };
 
   /** One's move answered: its card on, or back. */
-  const answer = (node: PNode, correct: boolean) => {
+  const answer = (node: PNode, correct: boolean, played?: string) => {
     const key = drill.cardOf.get(node);
     if (!key || !cards || answered.current.has(key)) return cards ?? {};
     answered.current.add(key);
     if (!metHere.current.has(key)) reviewed.current.add(key);
     log?.answer(key, correct);
     setTally((t) => (correct ? { ...t, right: t.right + 1 } : { ...t, wrong: t.wrong + 1 }));
-    return keep(key, correct ? "right" : "wrong");
+    if (!correct && played) {
+      setPlayedBy((p) => ({ ...p, [key]: { ...(p[key] ?? {}), [played]: (p[key]?.[played] ?? 0) + 1 } }));
+    }
+    return keep(key, correct ? "right" : "wrong", played);
   };
+
+  /** A miss: what the history says — the move played instead before. */
+  const missHint = (asked: PNode, played: string | undefined): string => {
+    const key = drill.cardOf.get(asked);
+    if (!key || !played) return "";
+    const parts: string[] = [];
+    const before = playedBy[key]?.[played] ?? 0;
+    if (before >= 1) parts.push(`You have played ${played} here ${before + 1} times.`);
+    return parts.length ? ` ${parts.join(" ")}` : "";
+  };
+
 
   /** The figures of the position at hand: the moves from it. */
   const statsHere = () => (path.length ? path[path.length - 1].stats : chapter.start.stats);
@@ -675,17 +695,19 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
     const main = target ?? nextMoves(drill, path)[0];
     if (!main) return false;
     // Another book's (or chapter's) move here, where one's books disagree:
-    // no miss — the move asked is this chapter's.
+    // a miss all the same — the move asked is this chapter's — said whose.
     const other = otherMove(main, uci);
-    if (other) {
+    const whoseNote = other ? (() => {
       const src = other.sources.find((x) => x.chapter_id !== chapterId) ?? other.sources[0];
       const whose = src.book === chapter.book.name ? `the chapter “${src.chapter}”` : `“${src.book}”`;
-      setNote({ text: `${other.san} is ${whose}'s move here. This chapter plays another one — try again.`, tone: "info" });
-      return false;
-    }
-    answer(main, false);
+      return ` ${other.san} is ${whose}'s move here; this chapter plays ${main.san}.`;
+    })() : "";
+    const played = sanOf(drill.fenBefore.get(main), uci);
+    const hint = whoseNote + missHint(main, played);
+    answer(main, false, played);
     setMissedPlies((m) => (m.includes(path.length) ? m : [...m, path.length]));
-    setNote({ text: `The book move is ${describeBookMove(main, statsHere())}`, tone: "bad" });
+    const book = `The book move is ${describeBookMove(main, statsHere())}`;
+    setNote({ text: hint ? `${book}${/[.!?)]$/.test(book) ? "" : "."}${hint}` : book, tone: "bad" });
     setPhase("missed");
     setTarget(main);
     return false;
@@ -703,6 +725,13 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
   }
 
   const counts = cards ? cardCounts(drill, cards, Date.now()) : null;
+  // A chapter's drill: the moves it has to do, as the cards stood when it
+  // began — those due, and the new ones the day still takes.
+  const planned = useMemo(() => {
+    if (!counts || study) return 0;
+    const fresh = perDay === 0 ? counts.fresh : Math.min(counts.fresh, Math.max(0, budget - today.met));
+    return counts.due + fresh;
+  }, [cards === null, study]); // eslint-disable-line react-hooks/exhaustive-deps
   /** A new move where one has learnt another of one's own before, in the
    *  same position — the book's move changed: that move, in SAN. */
   // The move: one shown, or — a stretch walked through — one's new move
@@ -775,6 +804,17 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
     openLineThrough([...path, n], path.length + 1);
   };
   const budgetUsed = perDay > 0 && today.met >= budget;
+  // A line being tested (the drill, a test again, a stretch's test): the
+  // tabs hidden, the progress in the header.
+  const testing = !reviewing && (phase === "own" || phase === "missed" || phase === "auto" || phase === "opponent");
+  const done = reviewed.current.size + taught.current;
+  const progress = study?.round
+    ? (study.learn
+      ? `New ${Math.min(study.round.fresh + taught.current, study.round.news)}${Number.isFinite(study.round.news) ? ` of ${study.round.news}` : ""}`
+      : `Move ${Math.min(study.round.reviewed + reviewed.current.size + (testing ? 1 : 0), study.round.reviews)} of ${study.round.reviews}`)
+    : planned
+      ? `Move ${Math.min(done + (testing ? 1 : 0), planned)} of ${planned}`
+      : null;
   const boardActive = phase === "own" || phase === "show" || phase === "missed";
   const mode: Mode = reviewing ? "review" : "test";
   const atEnd = phase === "lineEnd" || phase === "replayEnd";
@@ -795,7 +835,10 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
   const status = phase === "loading" ? (loadError ? `Your cards could not be read: ${loadError}` : "Reading your cards…")
     : learning && reviewing ? `${learning.again ? "Learning again" : `Learning new moves${study?.round && Number.isFinite(study.round.news) ? ` (${study.round.fresh + taught.current} of ${study.round.news} learnt)` : ""}`} — ${path.length < (replaying?.length ?? 0) ? "step through (▶), then Test" : "now Test"}`
     : phase === "review" ? "" // the toggle and the steps say it
-    : phase === "own" ? (split ? `Your move — as in ${chapter.book.name}` : "Your move")
+    : phase === "own" ? (split ? `Your move — as in ${chapter.book.name}` : (() => {
+      const k = target ? drill.cardOf.get(target) : undefined;
+      return k && cards?.[k]?.hard ? "Your move — a difficult one" : "Your move";
+    })())
     : phase === "show" ? "New move — play it"
     : phase === "missed" ? "Play the book move"
     : phase === "opponent" || phase === "auto" ? "…"
@@ -920,6 +963,9 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
           <div className="text-body-md truncate short:text-label-md">{chapter.name}</div>
           <div className="text-label-sm text-on-surface-variant truncate short:min-w-0">{study ? `${study.label} · ` : ""}{chapter.book.name} · as {color === "white" ? "White" : "Black"}</div>
         </div>
+        {progress && !anyLine && (
+          <div className="text-label-sm text-on-surface tabular-nums whitespace-nowrap" title="The moves of this session: which one now, of how many">{progress}</div>
+        )}
         <div className="text-label-sm text-on-surface-variant tabular-nums whitespace-nowrap" title="This session: right · missed">
           <span className="text-success">{tally.right}</span> · <span className="text-error">{tally.wrong}</span>
         </div>
@@ -1030,7 +1076,9 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
           </div>
 
           {/* What there is to know, by kind; a dot where there is something
-              here now one might not expect. */}
+              here now one might not expect. Hidden while a line is tested —
+              the test asks from memory; the progress is in the header. */}
+          {!testing && (<>
           <div className="shrink-0 mt-1 px-2 flex border-b border-outline/40 overflow-x-auto" role="tablist">
             {TABS.map((t) => {
               const dot = (t.id === "comments" && !!comment) || (t.id === "engine" && !!lastPlayed?.engine) || (t.id === "reference" && bookChoice.length > 0);
@@ -1175,6 +1223,31 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
                   </div>
                 </div>
               )}
+              {/* One's other books' (and chapters') moves here, where they
+                  disagree with this one — not while the move is asked. */}
+              {ownHere && phase !== "own" && (() => {
+                const node = bookHere[0];
+                const ms = node ? disagreed(node) : undefined;
+                if (!ms) return null;
+                const others = ms.map((m) => ({ ...m, sources: m.sources.filter((x) => x.chapter_id !== chapterId) })).filter((m) => m.sources.length);
+                if (!others.length) return null;
+                const no = `${Math.floor(path.length / 2) + 1}${path.length % 2 ? "…" : "."}`;
+                return (
+                  <div className="text-label-md space-y-0.5">
+                    <div className="text-on-surface-variant">Your other books here</div>
+                    {others.map((m) => (
+                      <div key={m.uci} className="flex items-baseline gap-2">
+                        <span className="w-16 shrink-0 font-mono">{no}{m.san}</span>
+                        <span className="flex-1 min-w-0 text-on-surface-variant">
+                          {m.sources.map((x) => (x.book === chapter.book.name ? `this book · ${x.chapter}` : `${x.book} · ${x.chapter}`)).join("; ")}
+                          {m.uci === node.uci ? " — as here" : ""}
+                        </span>
+                      </div>
+                    ))}
+                    <div className="text-label-sm text-on-surface-variant">Asked here: this chapter's move — another book's counts as a miss.</div>
+                  </div>
+                );
+              })()}
               {/* The database's moves from the position on the board, as the
                   book's above. */}
               <MoveStats move={bookNext} ply={path.length} stats={statsHere()} own={sideToMove(path) === color} analysed={!!chapter.start.stats}
@@ -1240,6 +1313,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
               </div>
             </>)}
           </div>
+          </>)}
         </div>
       </div>
     </div>

@@ -15,6 +15,7 @@ import StudyRun, { type StudyChapter } from "../trainer/StudyRun";
 import DrillSettings from "../trainer/DrillSettings";
 import ScanView from "./ScanView";
 import ServerView from "./ServerView";
+import DifficultRun, { type DifficultBook } from "../trainer/DifficultRun";
 import { disablePush, loadPush, sendWatch, setBadge, type WatchBook } from "./push";
 import { cardStore, DEFAULT_PREFS, deleteChapter, keepData, listChapters, loadPrefs, saveChapter, savePrefs, type Prefs } from "./db";
 import { setChapterActive, conflictMap, evaluateOnServer, loadLink, promoteOnServer, loadSyncState, saveLink, shareSettingsFromPhone, sync, syncingCardStore, type Link, type SyncState } from "./sync";
@@ -71,6 +72,8 @@ export default function TrainerApp() {
   const [logOpen, setLogOpen] = useState(false);
   // The daily review of a book: its steps.
   const [studying, setStudying] = useState<{ book: string; color: Side; chapters: StudyChapter[]; outside: number } | null>(null);
+  // The Difficult drill: a book's difficult moves, or those of the books shown.
+  const [difficult, setDifficult] = useState<{ title: string; books: DifficultBook[] } | null>(null);
   // The server: linked or not, the last sync, a sync going on (its step).
   const [link, setLink] = useState<Link | null>(null);
   const [syncState, setSyncState] = useState<SyncState | null>(null);
@@ -263,6 +266,16 @@ export default function TrainerApp() {
     if (!pushOn || !watched) return;
     void setBadge(watched.filter((b) => b.due >= 45).reduce((s, b) => s + b.due, 0));
   }, [pushOn, watched]);
+  // Each book's difficult moves on the drill's lines, each card once.
+  const hardBy = useMemo(() => {
+    const out = new Map<string, number>();
+    if (!chapters) return out;
+    for (const { book, color, chapters: cs } of byBook(chapters)) {
+      const keys = new Set(cs.flatMap((c) => [...(figures.get(c.chapter.id)?.review.keys ?? [])]));
+      out.set(bookKey(book, color), [...keys].filter((k) => cards?.[k]?.hard).length);
+    }
+    return out;
+  }, [chapters, figures, cards]);
   // The moves of the chapters left out, on the drill's lines as for the others.
   const offTotals = useMemo(() => {
     const out = new Map<number, number>();
@@ -289,13 +302,13 @@ export default function TrainerApp() {
         await saveChapter(c);
       }
     : undefined;
-  const backToList = () => { setDrilling(null); setStudying(null); void load(); void runSync(); };
+  const backToList = () => { setDrilling(null); setStudying(null); setDifficult(null); void load(); void runSync(); };
 
   if (scanning) return <ScanView onDone={scanned} onCancel={stopScan} />;
   if (logOpen) {
     return (
       <div className="h-[100dvh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-surface">
-        <StudyLogView onClose={() => setLogOpen(false)} />
+        <StudyLogView onClose={() => setLogOpen(false)} difficult={Object.values(cards ?? {}).filter((c) => c.hard).length} />
       </div>
     );
   }
@@ -315,6 +328,15 @@ export default function TrainerApp() {
         <DrillView chapter={drilling} store={store} conflicts={conflicts} onClose={backToList} log={drillLog ?? undefined}
           onEvaluate={evaluate && ((node, fen) => evaluate(drilling, node, fen))}
           onPromote={promote && fromServer(drilling) ? (path) => promote(drilling, path) : undefined} />
+      </div>
+    );
+  }
+  if (difficult) {
+    const byId = new Map((chapters ?? []).map((c) => [c.chapter.id, c]));
+    return (
+      <div className={screen}>
+        <DifficultRun title={difficult.title} books={difficult.books} store={store} conflicts={conflicts} onClose={backToList}
+          load={async (id) => { const c = byId.get(id); if (!c) throw new Error("That chapter is no longer on this phone."); return c; }} />
       </div>
     );
   }
@@ -346,6 +368,21 @@ export default function TrainerApp() {
         return b ? { title: b.book, color: b.color, chapters: b.chapters } : null;
       })();
   const chip = "h-8 px-3 rounded-full text-label-md";
+  /** Books as the Difficult drill takes them. */
+  const difficultBooks = (bs: { book: string; color: string; chapters: LpdoChapter[] }[]): DifficultBook[] =>
+    bs.map((b) => ({ book: b.book, color: b.color as Side, chapters: b.chapters.map((c) => ({ id: c.chapter.id, name: c.name })) }));
+  /** The book's Difficult button: its difficult moves (none: not shown). */
+  const difficultButton = (book: string, color: string, cs: LpdoChapter[]) => {
+    const n = hardBy.get(bookKey(book, color)) ?? 0;
+    if (!n) return null;
+    return (
+      <button onClick={(e) => { e.stopPropagation(); setDifficult({ title: book, books: difficultBooks([{ book, color, chapters: cs }]) }); }}
+        aria-label={`Difficult moves: ${n}`}
+        className={`shrink-0 ${chip} border border-outline/60 text-on-surface-variant`}>
+        Difficult · {n}
+      </button>
+    );
+  };
   /** The book's Study button: its moves due today / new ones to learn. */
   const studyButton = (book: string, color: string) => {
     const r = studies.get(bookKey(book, color));
@@ -475,6 +512,7 @@ export default function TrainerApp() {
                 <span className="text-label-md text-on-surface-variant"> · {studies.get(bookKey(open.title, open.color))!.total} moves</span>
               )}
             </h2>
+            {!managing && open.color && difficultButton(open.title, open.color, open.chapters)}
             {!managing && open.color && studyButton(open.title, open.color)}
           </div>
           {/* Only the favourites shown, or every chapter; the book's chapters
@@ -557,6 +595,22 @@ export default function TrainerApp() {
                 </button>
               </li>
             )}
+            {(() => {
+              // The difficult moves of the books shown, each once.
+              const n = new Set(books.flatMap((b) => b.chapters.flatMap((c) => [...(figures.get(c.chapter.id)?.review.keys ?? [])].filter((k) => cards?.[k]?.hard)))).size;
+              return n > 0 ? (
+                <li>
+                  <button onClick={() => setDifficult({ title: "", books: difficultBooks(books) })} className="w-full text-left px-2 py-3 active:bg-on-surface/8 rounded-md flex items-center gap-2">
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-body-lg">Difficult moves</span>
+                      <span className="block text-label-md text-on-surface-variant">
+                        {n} in the books shown — missed twice after learning; practise them now
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ) : null;
+            })()}
             {books.map(({ book, color, chapters: cs }) => {
               // The book's moves, each once however many chapters have it;
               // what is due and new shows on the Study button.
@@ -573,6 +627,7 @@ export default function TrainerApp() {
                       {cs.length} {cs.length === 1 ? "chapter" : "chapters"}
                       {(() => { const off = link ? (syncState?.off ?? []).filter((o) => o.book === book && o.color === color).length : 0; return off ? <> ({off} left out)</> : null; })()}
                       {r && <> · {r.total} {r.total === 1 ? "move" : "moves"}</>}
+                      {(hardBy.get(bookKey(book, color)) ?? 0) > 0 && <> · <span className="text-tertiary">{hardBy.get(bookKey(book, color))} difficult</span></>}
                       {known && <> · <span className="text-success">all known</span></>}
                     </div>
                     {(() => {

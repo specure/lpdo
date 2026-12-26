@@ -634,16 +634,38 @@ fn init_drill(conn: &Connection) -> Result<()> {
             id      INTEGER PRIMARY KEY,
             body    VARCHAR NOT NULL
         );
-        CREATE TABLE IF NOT EXISTS drill_cards (
-            card    VARCHAR PRIMARY KEY,
-            box     BIGINT NOT NULL,
-            due     BIGINT NOT NULL,
-            right_n BIGINT NOT NULL,
-            wrong_n BIGINT NOT NULL,
-            last    BIGINT NOT NULL
-        );
+        ALTER TABLE drill_events ADD COLUMN IF NOT EXISTS played VARCHAR;  -- a miss: the move played instead (SAN)
         ",
     )?;
+    // The cards: worked out from the events, so made anew when their shape
+    // changed — the difficult moves (lapses, hard) — and every card replayed
+    // under the rules as they now are.
+    let has_hard: bool = conn.query_row(
+        "SELECT COUNT(*) > 0 FROM information_schema.columns WHERE table_name = 'drill_cards' AND column_name = 'hard'",
+        [], |r| r.get(0),
+    )?;
+    let existed: bool = conn.query_row(
+        "SELECT COUNT(*) > 0 FROM information_schema.tables WHERE table_name = 'drill_cards'", [], |r| r.get(0),
+    )?;
+    if !has_hard {
+        conn.execute_batch(
+            "DROP TABLE IF EXISTS drill_cards;
+            CREATE TABLE drill_cards (
+                card    VARCHAR PRIMARY KEY,
+                box     BIGINT NOT NULL,
+                due     BIGINT NOT NULL,
+                right_n BIGINT NOT NULL,
+                wrong_n BIGINT NOT NULL,
+                last    BIGINT NOT NULL,
+                lapses  BIGINT NOT NULL,   -- misses after learning, since learnt or cleared
+                hard    BOOLEAN NOT NULL   -- a difficult move: the denser ladder
+            );",
+        )?;
+        if existed {
+            let n = crate::drill::rebuild_all(conn)?;
+            if n > 0 { eprintln!("drill: {n} cards worked out again (difficult moves)"); }
+        }
+    }
     Ok(())
 }
 

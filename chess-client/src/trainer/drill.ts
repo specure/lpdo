@@ -13,28 +13,56 @@ import { bareSan, type LpdoChapter, type PNode, type Side, type Stats } from "./
 import { chooseLines, type Session } from "./session";
 
 /** A card's schedule. `box` 0 is due at once; each right answer moves it up
- *  a box, a wrong one back to 0. Times in ms since the epoch. */
+ *  a box, a wrong one back to 0. Times in ms since the epoch. `lapses`: the
+ *  misses after learning since learnt or last cleared; `hard`: a difficult
+ *  move, on the denser ladder (absent on cards kept before: none, no). */
 export interface Card {
   box: number;
   due: number;
   right: number;
   wrong: number;
   last: number;
+  lapses?: number;
+  hard?: boolean;
 }
 
 /** Days to the next review, by box. */
 export const INTERVAL_DAYS = [0, 1, 3, 7, 14, 30, 60];
+/** A difficult move's days, by box: a denser climb. A right answer at its
+ *  last box (13 days) clears the move — it goes on from the normal ladder's
+ *  CLEARED_BOX (14 days; next, 30). */
+export const HARD_DAYS = [0, 1, 1, 2, 3, 5, 8, 13];
+export const CLEARED_BOX = 4;
+/** Misses after learning (with the card at box 1 or more), since learnt or
+ *  last cleared, that make a move difficult. */
+export const HARD_LAPSES = 2;
 const DAY = 24 * 60 * 60 * 1000;
 
 /** A card after an answer. A right answer to a card not yet due — met on the
- *  way to one that is — keeps its schedule; a wrong one always sends it back. */
+ *  way to one that is — keeps its schedule; a wrong one always sends it back.
+ *  A miss after learning is a lapse; the second since learnt or last cleared
+ *  makes the move difficult: its boxes HARD_DAYS apart, until a right answer
+ *  at the last clears it. The server's drill.rs has the same rules. */
 export function review(card: Card | undefined, correct: boolean, now: number): Card {
   const c: Card = card ?? { box: 0, due: now, right: 0, wrong: 0, last: now };
-  if (!correct) return { ...c, box: 0, due: now, wrong: c.wrong + 1, last: now };
+  const lapsesBefore = c.lapses ?? 0;
+  if (!correct) {
+    const lapses = c.box >= 1 ? lapsesBefore + 1 : lapsesBefore;
+    return { ...c, box: 0, due: now, wrong: c.wrong + 1, last: now, lapses, hard: !!c.hard || lapses >= HARD_LAPSES };
+  }
   if (card && card.due > now) return { ...c, right: c.right + 1, last: now };
-  const box = Math.min((card ? c.box : 0) + 1, INTERVAL_DAYS.length - 1);
+  const up = (card ? c.box : 0) + 1;
+  if (c.hard) {
+    const top = HARD_DAYS.length - 1;
+    if (up >= top) return { ...c, box: CLEARED_BOX, due: now + HARD_DAYS[top] * DAY, right: c.right + 1, last: now, lapses: 0, hard: false };
+    return { ...c, box: up, due: now + HARD_DAYS[up] * DAY, right: c.right + 1, last: now };
+  }
+  const box = Math.min(up, INTERVAL_DAYS.length - 1);
   return { ...c, box, due: now + INTERVAL_DAYS[box] * DAY, right: c.right + 1, last: now };
 }
+
+/** A difficult move: missed twice after learning, not yet cleared. */
+export const isHard = (card: Card | undefined) => !!card?.hard;
 
 export const isDue = (card: Card | undefined, now: number) => !card || card.due <= now;
 
@@ -53,7 +81,7 @@ export type EventKind = "shown" | "right" | "wrong";
  *  every one, and works each card out from its events (chess-db's
  *  drill.rs, the same rules) — so devices drilling apart merge. `id`: the
  *  device's own, unique — an event sent twice counts once. */
-export interface DrillEvent { id: string; card: string; at: number; kind: EventKind }
+export interface DrillEvent { id: string; card: string; at: number; kind: EventKind; played?: string }
 
 /** A card after an event: a move shown met for the first time is due at
  *  once (met before, it keeps its card); an answer moves it on or back. */
@@ -63,12 +91,15 @@ export function applyEvent(card: Card | undefined, kind: EventKind, at: number):
 }
 
 /** An event made now, with an id of its own. */
-export function drillEvent(card: string, kind: EventKind, at = Date.now()): DrillEvent {
+export function drillEvent(card: string, kind: EventKind, at = Date.now(), played?: string): DrillEvent {
   const id = typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
     : `${at.toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
-  return { id, card, at, kind };
+  return played ? { id, card, at, kind, played } : { id, card, at, kind };
 }
+
+/** The moves played instead at a miss, by card: each move (SAN) and how often. */
+export type Played = Record<string, Record<string, number>>;
 
 /** Where cards are kept: on the desktop the server, on the phone its
  *  database. `record`: an event kept, its card worked out as `applyEvent`
@@ -78,6 +109,8 @@ export interface CardStore {
   all(): Promise<Record<string, Card>>;
   record(event: DrillEvent): Promise<void>;
   newToday?(since: number): Promise<number>;
+  /** The moves played instead at a miss — on every device, where known. */
+  played?(): Promise<Played>;
 }
 
 /** Cards in the browser's localStorage, under one key — the desktop's

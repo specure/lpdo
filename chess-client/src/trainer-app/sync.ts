@@ -14,7 +14,7 @@ import { buildPackage, type PositionStat } from "../trainer/buildPackage";
 import { parsePgnTree } from "../lib/parsePgnTree";
 import { serializeMovetext } from "../lib/serializeMovetext";
 import { promoteInGame } from "../trainer/promote";
-import { applyEvent, applySettings, currentSettings, setSettingsSink, type Card, type DrillEvent, type DrillSettings } from "../trainer/drill";
+import { applyEvent, applySettings, currentSettings, setSettingsSink, type Card, type DrillEvent, type DrillSettings, type Played } from "../trainer/drill";
 import type { Eval, LpdoChapter, Side } from "../trainer/format";
 import type { OtherMove } from "../trainer/DrillView";
 import { changedSince, LOG_DAYS, localDay, mergeEntries, type LogEntry } from "../trainer/studyLog";
@@ -87,6 +87,7 @@ export async function testLink(link: Link): Promise<void> {
  *  sent at the next sync (when the phone is linked to a server). */
 export const syncingCardStore = {
   all: () => cardStore.all(),
+  played: () => cardStore.played!(),
   record: async (e: DrillEvent) => {
     await cardStore.record(e);
     if (await loadLink()) await savePending([...(await loadPending()), e]);
@@ -151,8 +152,10 @@ export async function sync(link: Link, onStep?: (what: string) => void): Promise
     state.settingsDirty = false;
   }
   applySettings(await call<DrillSettings>(link, "/drill/settings"));
-  // 4. The cards, merged on the server.
+  // 4. The cards, merged on the server; and the moves played at misses, on
+  // every device (an older server: this phone's own kept).
   await replaceCardsKeepingPending(await call<Record<string, Card>>(link, "/drill/cards"));
+  try { await putMeta("played", await call<Played>(link, "/drill/played")); } catch { /* an older server */ }
   // 5. The active books' chapters, those changed fetched again.
   onStep?.("Looking for changed chapters…");
   const books = (await call<ServerBook[]>(link, "/repertoire")).filter((b) => b.active);

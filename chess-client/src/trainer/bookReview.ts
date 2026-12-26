@@ -135,8 +135,8 @@ export function rankStretches(drills: Drill[], cards: Record<string, Card>, quot
 }
 
 /** A round of a book's study (`pkgs`: its chapters, in the book's order):
- *  up to `quota` of the moves due on the drill's lines, the most overdue
- *  first — each card once, asked in the first chapter that has it; by
+ *  up to `quota` of the moves due on the drill's lines, the difficult ones
+ *  first, then the most overdue — each card once, asked in the first chapter that has it; by
  *  chapter, the one with the most overdue move first — then about
  *  `newQuota` new moves, stretch by stretch in the order to learn them
  *  (rankStretches): each run of them in one chapter a step. */
@@ -148,7 +148,7 @@ export function planRound(pkgs: LpdoChapter[], cards: Record<string, Card>, now:
       if (cards[k] && cards[k].due <= now && !owner.has(k)) owner.set(k, drill.chapter);
     }
   }
-  const due = [...owner.keys()].sort((a, b) => cards[a].due - cards[b].due).slice(0, quota);
+  const due = [...owner.keys()].sort((a, b) => Number(!!cards[b].hard) - Number(!!cards[a].hard) || cards[a].due - cards[b].due).slice(0, quota);
   const byChapter = new Map<number, StudyStep>();
   for (const k of due) {
     const c = owner.get(k)!;
