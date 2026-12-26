@@ -458,17 +458,9 @@ export default function DifficultRun({ items, label, store, conflicts, log, onDo
         <div className="min-w-0 flex-1 short:flex short:items-baseline short:gap-2">
           <div className="text-body-md truncate short:text-label-md">{label} · difficult moves</div>
           <div className="text-label-sm text-on-surface-variant truncate">
-            {phase === "look" ? `Look ${lookAt + 1} of ${items.length}`
-              : phase === "again" ? `Review ${againAt + 1} of ${testOrder.length}`
-              : !done ? `Test ${Math.min(qAt + 1, queue.length)} of ${queue.length}` : `${items.length} looked at and tested`}
-            {shown && !done ? ` · ${shown.drill.chapter.name}` : ""}
+            {shown && !done ? shown.drill.chapter.name : `${items.length} looked at and tested`}
           </div>
         </div>
-        {first.size > 0 && (
-          <div className="text-label-sm text-on-surface-variant tabular-nums whitespace-nowrap" title="Cleared · missed at the first answer">
-            <span className="text-success">{cleared}</span> · <span className="text-error">{missed}</span>
-          </div>
-        )}
         <button onClick={onClose} className={`${pill} text-primary hover:bg-primary/8`}>Close</button>
       </div>
       <div className="flex-1 min-h-0 flex flex-col md:flex-row">
@@ -495,6 +487,13 @@ export default function DifficultRun({ items, label, store, conflicts, log, onDo
                 <button onClick={() => onDone({ cleared, missed })} className={`${pill} bg-primary text-on-primary hover:brightness-110`}>Continue ›</button>
               </div>
             </>) : shown && (<>
+              {/* Where the step stands: which move, of how many. */}
+              <div className="text-label-md text-on-surface-variant tabular-nums">
+                {phase === "look" ? `Look ${lookAt + 1} of ${items.length}`
+                  : phase === "again" ? `Review ${againAt + 1} of ${testOrder.length}`
+                  : `Test ${Math.min(qAt + 1, queue.length)} of ${queue.length}`}
+                {first.size > 0 && <> · <span className="text-success">{cleared} cleared</span> · <span className="text-error">{missed} missed</span></>}
+              </div>
               <div className={`text-title-sm ${phase === "missed" ? "text-error" : phase === "right" ? "text-success" : ""}`}>{status}</div>
               {phase === "again" && (() => {
                 const r = first.get(testOrder[againAt]);

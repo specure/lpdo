@@ -308,7 +308,9 @@ export default function TrainerApp() {
       }} />;
   }
 
-  const screen = "h-[100dvh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-surface";
+  // A drill's screen: below the status bar with some room to spare — iOS
+  // blurs what is just under it.
+  const screen = "h-[100dvh] pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-surface";
   if (drilling) {
     return (
       <div className={screen}>

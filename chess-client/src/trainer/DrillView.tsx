@@ -805,7 +805,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
   };
   const budgetUsed = perDay > 0 && today.met >= budget;
   // A line being tested (the drill, a test again, a stretch's test): the
-  // tabs hidden, the progress in the header.
+  // tabs hidden, where the session stands below the board instead.
   const testing = !reviewing && (phase === "own" || phase === "missed" || phase === "auto" || phase === "opponent");
   const done = reviewed.current.size + taught.current;
   const progress = study?.round
@@ -963,12 +963,6 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
           <div className="text-body-md truncate short:text-label-md">{chapter.name}</div>
           <div className="text-label-sm text-on-surface-variant truncate short:min-w-0">{study ? `${study.label} · ` : ""}{chapter.book.name} · as {color === "white" ? "White" : "Black"}</div>
         </div>
-        {progress && !anyLine && (
-          <div className="text-label-sm text-on-surface tabular-nums whitespace-nowrap" title="The moves of this session: which one now, of how many">{progress}</div>
-        )}
-        <div className="text-label-sm text-on-surface-variant tabular-nums whitespace-nowrap" title="This session: right · missed">
-          <span className="text-success">{tally.right}</span> · <span className="text-error">{tally.wrong}</span>
-        </div>
         {onClose && (
           <button onClick={onClose} className="h-8 px-3 rounded-full text-label-md text-primary hover:bg-primary/8">Close</button>
         )}
@@ -1075,9 +1069,24 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
             )}
           </div>
 
+          {/* While a line is tested, the tabs hidden (the test asks from
+              memory): where the session stands instead. */}
+          {testing && (
+            <div className="shrink-0 mt-1 mx-3 pt-2 border-t border-outline/40 text-body-sm text-on-surface-variant space-y-1">
+              {progress && !anyLine && <div className="text-title-sm text-on-surface tabular-nums">{progress}</div>}
+              <div>This session: <span className="text-success">{tally.right} right</span> · <span className="text-error">{tally.wrong} missed</span>{tally.fresh > 0 && <> · {tally.fresh} new</>}</div>
+              {study?.round?.difficult && (
+                <div>Round {study.round.n}: {study.round.difficult.cleared + study.round.difficult.missed} difficult — {study.round.difficult.cleared} cleared</div>
+              )}
+              {study?.round && (
+                <div>Round {study.round.n}: {study.round.reviewed + reviewed.current.size} of {study.round.reviews} reviewed
+                  {" · "}{study.round.fresh + taught.current}{Number.isFinite(study.round.news) ? ` of ${study.round.news}` : ""} new</div>
+              )}
+              {study?.round?.chapter && <div>Chapter {study.round.chapter.n} of {study.round.chapter.of} to review</div>}
+            </div>
+          )}
           {/* What there is to know, by kind; a dot where there is something
-              here now one might not expect. Hidden while a line is tested —
-              the test asks from memory; the progress is in the header. */}
+              here now one might not expect. */}
           {!testing && (<>
           <div className="shrink-0 mt-1 px-2 flex border-b border-outline/40 overflow-x-auto" role="tablist">
             {TABS.map((t) => {
@@ -1296,6 +1305,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
                 </label>
               </div>
               <div className="text-body-sm text-on-surface-variant space-y-1">
+                {progress && !anyLine && <div className="text-on-surface tabular-nums">{progress}</div>}
                 <div>{s.lines.length} of {s.of} lines · {Math.round(s.coverage * 100)}% of the games</div>
                 {study?.round?.difficult && (
                   <div>Round {study.round.n}: {study.round.difficult.cleared + study.round.difficult.missed} difficult — {study.round.difficult.cleared} cleared</div>
