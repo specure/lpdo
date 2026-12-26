@@ -4,7 +4,8 @@
 //
 // 1. Look — each move's position, the book's move as a green arrow, the
 //    move one keeps playing there instead as a red one (and how often), the
-//    chapter's comment; the book's move played to go on.
+//    chapter's comment; the book's move played on the board to go on. The
+//    whole line can be stepped through (⏮ ◀ ▶ ⏭, ← →), the tabs following.
 // 2. Test — the same moves in a shuffled order, each line played from the
 //    start up to the position, the move asked. A miss shows the move, to be
 //    played, and asks it again at the end of the batch.
@@ -177,6 +178,7 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
   /** A batch's look step, from its first move. */
   function startLook(b: number, its = items) {
     clearTimer();
+    moving.current = false;
     setBatch(b);
     setLookAt(0);
     setFirst(new Map());
@@ -190,6 +192,8 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
   /** The batch's test: its moves shuffled — also again, after its results
    *  (a miss counting as in the first test). */
   function startTest() {
+    clearTimer();
+    moving.current = false;
     const q = shuffled(inBatch(batch).map((_, i) => batch * BATCH + i));
     setQueue(q);
     setFirst(new Map());
@@ -252,15 +256,24 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
     if (!item) return false;
     if (phase === "look") {
       if (!same(uci, item.node.uci)) { setNote({ text: `Play the book's move: ${item.node.san} (the green arrow).`, tone: "info" }); return false; }
+      if (moving.current) return false;
       setNote(null);
-      if (lookAt + 1 < inBatch(batch).length) {
-        const it = items[batch * BATCH + lookAt + 1];
-        setLookAt(lookAt + 1);
-        setFen(it.fen);
-        setLastMove(it.path.length ? sq(it.path[it.path.length - 1].uci) : null);
-      } else {
-        startTest();
-      }
+      // The move played on the board, then on to the next half a second later.
+      moving.current = true;
+      try { const b = new Chess(item.fen); b.move(item.node.san); setFen(b.fen()); } catch { /* the position stays */ }
+      setLastMove(sq(uci));
+      const at = lookAt;
+      timer.current = window.setTimeout(() => {
+        moving.current = false;
+        if (at + 1 < inBatch(batch).length) {
+          const it = items[batch * BATCH + at + 1];
+          setLookAt(at + 1);
+          setFen(it.fen);
+          setLastMove(it.path.length ? sq(it.path[it.path.length - 1].uci) : null);
+        } else {
+          startTest();
+        }
+      }, 500);
       return true;
     }
     if (phase === "missed") {
@@ -309,8 +322,55 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
 
   // The arrows: the book's move in the look step and after a miss; the move
   // usually played instead, in the look step.
+  // The line explored (look and review steps): the moves to the move, the
+  // move, and the chapter's main continuation after it; the ply stepped to
+  // (null: at the move).
+  const [explore, setExplore] = useState<number | null>(null);
+  const moving = useRef(false);
+  const lineOf = (it: Item): PNode[] => {
+    const out = [...it.path, it.node];
+    for (let n = it.node.children[0]; n; n = n.children[0]) out.push(n);
+    return out;
+  };
+  const exploring = (phase === "look" || phase === "again") && explore !== null && !!item;
+  const line = useMemo(() => (item && (phase === "look" || phase === "again") ? lineOf(item) : []), [item, phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lineFens = useMemo(() => {
+    const b = new Chess(START_FEN);
+    const out = [START_FEN];
+    for (const m of line) { try { b.move(m.san); } catch { break; } out.push(b.fen()); }
+    return out;
+  }, [line]);
+  /** A step through the line, to ply `k` (clamped); at the move's own ply,
+   *  back in the look (or review) position. */
+  const stepTo = (k: number) => {
+    if (!item) return;
+    const at = Math.max(0, Math.min(lineFens.length - 1, k));
+    if (at === item.path.length) { setExplore(null); setFen(item.fen); setLastMove(at ? sq(line[at - 1].uci) : null); return; }
+    setExplore(at);
+    setFen(lineFens[at]);
+    setLastMove(at ? sq(line[at - 1].uci) : null);
+  };
+  const ply = explore ?? item?.path.length ?? 0;
+  // A new move looked at or reviewed: at its position.
+  useEffect(() => { setExplore(null); }, [item, phase]);
+  // The arrow keys step through the line (look and review).
+  useEffect(() => {
+    if (phase !== "look" && phase !== "again") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (e.key === "ArrowLeft") { e.preventDefault(); stepTo(ply - 1); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); stepTo(ply + 1); }
+      else if (e.key === "Home") { e.preventDefault(); stepTo(0); }
+      else if (e.key === "End") { e.preventDefault(); stepTo(lineFens.length - 1); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   const arrows = useMemo(() => {
     if (!item) return [];
+    // Exploring: the line's next move.
+    if (exploring) return ply < line.length ? [{ ...sq(line[ply].uci), color: HINT_COLOR }] : [];
     const out: { from: string; to: string; color: string }[] = [];
     if (phase === "look" || phase === "missed" || phase === "again") out.push({ ...sq(item.node.uci), color: HINT_COLOR });
     if (phase === "look" || phase === "again") {
@@ -319,7 +379,7 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
       if (uci && !same(uci, item.node.uci)) out.push({ ...sq(uci), color: MISS_COLOR });
     }
     return out;
-  }, [item, phase, playedBy]);
+  }, [item, phase, playedBy, exploring, ply, line]);
 
   const pill = "h-8 px-3 rounded-full text-label-md";
   if (phase === "allDone") {
@@ -361,9 +421,9 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
     : phase === "missed" ? "Play the book move"
     : phase === "again" ? "Review"
     : "Right";
-  const comment = shown && [shown.node.pre, shown.node.comment].filter(Boolean).join(" ");
-  // The look step's tabs (hidden in the test, which asks from memory).
+  // The look and review steps' tabs (hidden in the test, which asks from memory), of the position at hand.
   const tabs = (it: Item) => {
+    const comment = [it.node.pre, it.node.comment].filter(Boolean).join(" ");
     const ply = it.path.length;
     const before = ply ? it.path[ply - 1] : null;
     const stats = before ? before.stats : it.drill.chapter.start.stats;
@@ -470,7 +530,7 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
       <div className="flex-1 min-h-0 flex flex-col md:flex-row">
         <div className="shrink-0 w-full aspect-square max-h-[60dvh] md:max-h-none md:w-auto md:h-full md:max-w-[calc(100%-20rem)] flex p-2">
           <div className="flex-1 min-h-0 min-w-0 flex">
-            <DrillBoard fen={fen} orientation={(shown ?? items[0]).color} active={phase === "look" || phase === "ask" || phase === "missed"}
+            <DrillBoard fen={fen} orientation={(shown ?? items[0]).color} active={(phase === "look" && !exploring) || phase === "ask" || phase === "missed"}
               onMove={onMove} lastMove={lastMove} arrows={arrows} />
           </div>
         </div>
@@ -540,7 +600,25 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
               </>)}
               {note && <div className={note.tone === "good" ? "text-success" : note.tone === "bad" ? "text-on-surface" : "text-on-surface-variant"}>{note.text}</div>}
               {/* The tabs in the look and review steps; the test asks from memory. */}
-              {(phase === "look" || phase === "again") && tabs(shown)}
+              {(phase === "look" || phase === "again") && (<>
+                {/* Through the line: from the start, past the move, to the end of the chapter's main continuation. */}
+                <div className="flex items-center gap-1">
+                  {([["⏮", 0, "The start"], ["◀", ply - 1, "A move back (←)"], ["▶", ply + 1, "A move on (→)"], ["⏭", lineFens.length - 1, "The end of the line"]] as const).map(([icon, to, label]) => (
+                    <button key={label} onClick={() => stepTo(to)} aria-label={label} title={label}
+                      disabled={(to < ply && ply === 0) || (to > ply && ply >= lineFens.length - 1)}
+                      className="w-10 h-8 rounded-full text-label-lg text-on-surface-variant hover:bg-on-surface/8 disabled:opacity-30">{icon}</button>
+                  ))}
+                  <span className="flex-1 min-w-0 truncate text-label-md text-on-surface-variant">
+                    {exploring ? (ply ? `after ${Math.floor((ply - 1) / 2) + 1}${(ply - 1) % 2 ? "…" : "."}${line[ply - 1].san}` : "the start") : ""}
+                  </span>
+                  {exploring && (
+                    <button onClick={() => stepTo(shown.path.length)} className={`${pill} bg-secondary-container text-on-secondary-container hover:brightness-110`}>
+                      Back to the move
+                    </button>
+                  )}
+                </div>
+                {tabs(exploring ? { ...shown, path: line.slice(0, Math.min(ply, line.length - 1)), node: line[Math.min(ply, line.length - 1)] } : shown)}
+              </>)}
             </>)}
           </div>
         </div>

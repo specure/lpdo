@@ -293,15 +293,19 @@ beside **Study** (on the phone in the open book, and **Difficult moves**
 above the books for all the books shown; on the desktop in the book's
 heading) practises them, those due first, in batches of 10 — each in two
 steps. **Look**: each move's position with the book's move as a green arrow
-and the move you keep playing there as a red one, and the chapter's comment; you play the book's move to go on (**Skip
-to the test** goes straight on). The look step has the drill's tabs —
+and the move you keep playing there as a red one, and the chapter's comment;
+you play the book's move — it is played on the board, and half a second later
+the next one comes (**Skip to the test** goes straight on). ⏮ ◀ ▶ ⏭ (and ←
+→ on the desktop) step through the whole line, from the start past the move
+to the end of the chapter's main continuation, the tabs following; **Back to
+the move** returns to it. The look step has the drill's tabs —
 **Line**, **Tree**, **Comments**, **Engine**, **Moves** (how often the move
 is played and how it scores, the book's other moves, your games) and
 **Session** (the batches); the test hides them. **Test**: the same moves in a shuffled
 order, each line played from the start up to it; a miss shows the move and
 asks it again at the end of the batch. After it, **Review this batch**
 goes through its moves again in the order they were tested — with the tabs,
-‹ and › to step, each marked right or missed at the first answer — and
+‹ and › from move to move, ⏮ ◀ ▶ ⏭ through each one's line, each marked right or missed at the first answer — and
 **Test again** asks them once more (a miss counts, as in the first test);
 or on to the next batch. A batch
 completed is kept as practised today, on the device: started again the same
