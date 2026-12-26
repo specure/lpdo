@@ -22,7 +22,9 @@ import { Chess } from "chess.js";
 import type { LpdoChapter, PNode, Side } from "./format";
 import { startSession, type LogSession } from "./studyLog";
 import DrillBoard, { HINT_COLOR } from "./DrillBoard";
-import type { OtherMove } from "./DrillView";
+import { fmtEval, Tree, type OtherMove } from "./DrillView";
+import MoveStats from "./MoveStats";
+import { bareSan } from "./format";
 import { buildDrill, drillCoverage, drillCut, drillEvent, type Card, type CardStore, type Drill, type Played } from "./drill";
 import { clearPractised, markPractised, movesText, pathTo, practisedToday, sanOf, uciOf, usualMiss } from "./difficult";
 
@@ -64,6 +66,14 @@ function shuffled<T>(xs: T[]): T[] {
 const sq = (uci: string) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4) });
 const same = (a: string, b: string) => a.slice(0, 4) === b.slice(0, 4) && (a[4] ?? "q") === (b[4] ?? "q");
 
+type Tab = "line" | "tree" | "comments" | "engine" | "moves" | "session";
+const TABS: { id: Tab; label: string }[] = [
+  { id: "line", label: "Line" }, { id: "tree", label: "Tree" }, { id: "comments", label: "Comments" },
+  { id: "engine", label: "Engine" }, { id: "moves", label: "Moves" }, { id: "session", label: "Session" },
+];
+const TAB_KEY = "lpdoDifficultTab";
+const readTab = (): Tab => { try { const v = localStorage.getItem(TAB_KEY); return TABS.some((t) => t.id === v) ? (v as Tab) : "moves"; } catch { return "moves"; } };
+
 type Phase = "loading" | "empty" | "allDone" | "look" | "replay" | "ask" | "missed" | "right" | "batchDone" | "done";
 
 export default function DifficultRun({ title, books, load, store, conflicts, onClose }: {
@@ -94,6 +104,8 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
   // The batch's first answers (by item), and the whole run's.
   const [first, setFirst] = useState<Map<number, boolean>>(new Map());
   const [total, setTotal] = useState({ right: 0, wrong: 0 });
+  const [tab, setTab] = useState<Tab>(readTab);
+  const pickTab = (t: Tab) => { setTab(t); try { localStorage.setItem(TAB_KEY, t); } catch { /* per device only */ } };
   const logs = useRef(new Map<string, LogSession>());
   const logOf = (book: string, color: Side) => {
     const k = `${color}|${book}`;
@@ -326,6 +338,88 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
     : phase === "missed" ? "Play the book move"
     : "Right";
   const comment = shown && [shown.node.pre, shown.node.comment].filter(Boolean).join(" ");
+  // The look step's tabs (hidden in the test, which asks from memory).
+  const tabs = (it: Item) => {
+    const ply = it.path.length;
+    const before = ply ? it.path[ply - 1] : null;
+    const stats = before ? before.stats : it.drill.chapter.start.stats;
+    const mine = before ? before.mine : it.drill.chapter.start.mine;
+    const no = `${Math.floor(ply / 2) + 1}${ply % 2 ? "…" : "."}`;
+    const siblings = (before ? before.children : it.drill.chapter.tree);
+    const after = it.node.engine?.eval ?? it.node.stats?.eval;
+    return (
+      <div className="flex flex-col min-h-0 border-t border-outline/40 -mx-3 mt-1">
+        <div className="flex items-center gap-2 px-3 border-b border-outline/40 overflow-x-auto" role="tablist">
+          {TABS.map((t) => (
+            <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => pickTab(t.id)}
+              className={`h-9 px-1.5 text-label-md whitespace-nowrap border-b-2 -mb-px ${tab === t.id ? "border-primary text-primary" : "border-transparent text-on-surface-variant hover:text-on-surface"}`}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <div className="p-3 flex flex-col gap-3" role="tabpanel">
+          {tab === "line" && (<>
+            <div className="font-mono text-label-md leading-relaxed">
+              {movesText(it.path) || "The start position"}{" "}
+              <span className="font-semibold text-primary">{no}{it.node.san}</span>
+            </div>
+            <div className="text-label-sm text-on-surface-variant">{it.drill.chapter.name} · {it.book} · as {it.color === "white" ? "White" : "Black"}</div>
+          </>)}
+          {tab === "tree" && (<>
+            <Tree nodes={it.drill.chapter.tree} path={[]} inSession={it.drill.inSession} onLine={new Set([...it.path, it.node])} at={it.node} pick={() => {}} />
+            <div className="text-label-sm text-on-surface-variant"><b className="font-semibold text-primary">Blue</b>: the line to this move · plain: the drill's other lines · grey: left out by Lines.</div>
+          </>)}
+          {tab === "comments" && (comment
+            ? <div className="text-body-sm whitespace-pre-wrap">{comment}</div>
+            : <div className="text-label-sm text-on-surface-variant">No comment on this move.</div>)}
+          {tab === "engine" && (<>
+            {stats?.eval
+              ? <div className="text-body-sm">Position evaluation: <span className="font-semibold tabular-nums">{fmtEval(stats.eval)}</span><span className="text-on-surface-variant"> · a stored evaluation</span></div>
+              : <div className="text-label-sm text-on-surface-variant">No engine evaluation of this position.</div>}
+            {after && (
+              <div className="text-body-sm">After {no}{it.node.san}: <span className="font-semibold tabular-nums">{fmtEval(after)}</span>
+                {it.node.engine && <span className="text-on-surface-variant"> · {it.node.engine.name}, depth {it.node.engine.depth}</span>}</div>
+            )}
+          </>)}
+          {tab === "moves" && (<>
+            {siblings.length > 1 && (
+              <div className="text-label-md space-y-0.5">
+                <div className="text-on-surface-variant">The book's moves here</div>
+                {siblings.map((n, i) => {
+                  const m = stats?.moves.find(([san]) => bareSan(san) === bareSan(n.san));
+                  return (
+                    <div key={n.uci} className={`flex items-center gap-2 ${n === it.node ? "text-on-surface font-medium" : "text-on-surface-variant"}`}>
+                      <span className="w-16 shrink-0 font-mono truncate">{no}{n.san}</span>
+                      <span className="w-20 shrink-0">{i === 0 ? "main" : "alternative"}</span>
+                      <span className="flex-1 min-w-0 tabular-nums">{m ? `${Math.round(m[1] * 100)}% · scores ${Math.round(m[2] * 100)}%` : "not in the database"}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {othersText && <div className="text-label-md text-on-surface-variant">Your other books here: {othersText}.</div>}
+            <MoveStats move={it.node} ply={ply} stats={stats} own analysed={!!it.drill.chapter.start.stats} />
+            {mine && mine.games > 0 && (
+              <div className="text-label-md">
+                <span className="text-on-surface-variant">Your games through here: </span>
+                {mine.games} · +{mine.w} ={mine.d} −{mine.l}
+                {mine.perf != null && <span className="text-on-surface-variant"> · performance {mine.perf}</span>}
+                {mine.moves.length > 0 && <span className="text-on-surface-variant"> · you played {mine.moves.map(([san, n]) => `${san} ${n}×`).join(", ")}</span>}
+              </div>
+            )}
+          </>)}
+          {tab === "session" && (
+            <div className="text-body-sm text-on-surface-variant space-y-1">
+              <div className="text-on-surface">Batch {batch + 1} of {batches} · look {lookAt + 1} of {inBatch(batch).length}</div>
+              <div>This batch: {[...first.values()].filter(Boolean).length} right · {[...first.values()].filter((r) => !r).length} missed at the first answer</div>
+              <div>All batches: <span className="text-success">{total.right} right</span> · <span className="text-error">{total.wrong} missed</span>, of {items.length} difficult moves{earlier ? ` (${earlier} practised earlier today)` : ""}</div>
+              <div className="text-label-sm">Look at each move of the batch; then they are asked in a shuffled order, each in its line. Practice: a right answer keeps a move's schedule; a first miss counts.</div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
   // One's other books' moves here, where they disagree with this chapter.
   const others = shown ? (conflicts?.get(shown.key.split(":")[0]) ?? [])
     .map((m) => ({ ...m, sources: m.sources.filter((x) => x.chapter_id !== shown.drill.chapter.chapter.id) }))
@@ -377,20 +471,14 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
               {phase === "look" && (<>
                 <div>The book plays <b>{shown.node.san}</b> here.{shown.due ? " Due today." : ""}</div>
                 {habit(shown) && <div className="text-tertiary">{habit(shown)}</div>}
-                {comment && <div className="text-on-surface-variant whitespace-pre-wrap">{comment}</div>}
                 {othersText && <div className="text-on-surface-variant">Your other books here: {othersText}. Asked: this chapter's move.</div>}
                 <div className="flex gap-2">
                   <button onClick={startTest} className={`${pill} border border-outline/60 text-on-surface-variant hover:bg-on-surface/8`}>Skip to the test</button>
                 </div>
               </>)}
               {note && <div className={note.tone === "good" ? "text-success" : note.tone === "bad" ? "text-on-surface" : "text-on-surface-variant"}>{note.text}</div>}
-              {phase === "missed" && comment && <div className="text-on-surface-variant whitespace-pre-wrap">{comment}</div>}
-              <div className="font-mono text-label-md text-on-surface-variant">{movesText(shown.path) || "The start position"} …</div>
-              <div className="text-label-sm text-on-surface-variant">
-                {phase === "look"
-                  ? "Look at each move of the batch; then they are asked in a shuffled order, each in its line."
-                  : "Practice: a right answer keeps the move's schedule; a first miss counts."}
-              </div>
+              {/* The tabs in the look step only: the test asks from memory. */}
+              {phase === "look" && tabs(shown)}
             </>)}
           </div>
         </div>

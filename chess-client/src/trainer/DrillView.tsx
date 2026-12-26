@@ -128,7 +128,7 @@ function LineText({ moves, missed, at, onPick, more }: { moves: PNode[]; missed:
  *  The line at hand in bold, the session's other lines plain, lines the
  *  coverage leaves out greyed, switched-off ones struck. The move at hand is
  *  marked and scrolled to. A move tapped: `pick` with the moves to it. */
-function Tree({ nodes, path, inSession, onLine, at, pick, depth = 0 }: {
+export function Tree({ nodes, path, inSession, onLine, at, pick, depth = 0 }: {
   nodes: PNode[]; path: PNode[]; inSession: Set<PNode>; onLine: Set<PNode>; at: PNode | null; pick: (path: PNode[]) => void; depth?: number;
 }) {
   const main: PNode[] = [];
@@ -191,7 +191,7 @@ const readLayer = (): Layer | null => { try { const v = localStorage.getItem(LAY
 const bookColor = (code: string) => (DRAW_COLORS.find((d) => d.code === code) ?? DRAW_COLORS[0]).rgba;
 const squares = (uci: string) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4) });
 /** "+0.35", "−1.20", "#3", "−#2": an evaluation from White's side. */
-const fmtEval = (e: Eval) => ("mate" in e
+export const fmtEval = (e: Eval) => ("mate" in e
   ? `${e.mate > 0 ? "" : "−"}#${Math.abs(e.mate)}`
   : `${e.cp > 0 ? "+" : e.cp < 0 ? "−" : ""}${(Math.abs(e.cp) / 100).toFixed(2)}`);
 
