@@ -3,7 +3,7 @@
 // (lib/bookReviewDesk), run round by round by the shared StudyRun. One
 // schedule for the whole book (the server's: drill.rs), so a move in
 // several chapters is asked once. Where one's books disagree on one's move,
-// another book's move is no miss.
+// another book's move is a miss all the same, the drill saying whose it is.
 
 import { useEffect, useMemo, useState } from "react";
 import { cachedPackage, narrowBook } from "../../lib/bookReviewDesk";

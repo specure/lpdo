@@ -335,7 +335,7 @@ export default function TrainerApp() {
     const byId = new Map((chapters ?? []).map((c) => [c.chapter.id, c]));
     return (
       <div className={screen}>
-        <DifficultRun title={difficult.title} books={difficult.books} store={store} conflicts={conflicts} onClose={backToList} onPromote={promote} onEvaluate={evaluate}
+        <DifficultRun title={difficult.title} books={difficult.books} store={store} conflicts={conflicts} onClose={backToList}
           load={async (id) => { const c = byId.get(id); if (!c) throw new Error("That chapter is no longer on this phone."); return c; }} />
       </div>
     );

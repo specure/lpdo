@@ -291,15 +291,20 @@ you have been missing are difficult from the start.
 In a book's **Study**, the difficult moves due come first. **Difficult · 4**
 beside **Study** (on the phone in the open book, and **Difficult moves**
 above the books for all the books shown; on the desktop in the book's
-heading) practises them whether due or not, up to 20, those due first, each
-in its line: a right answer before a move is due is practice — its schedule
-kept — and a miss counts. The drill says "Your move — a difficult one".
+heading) practises them, those due first, in batches of 10 — each in two
+steps. **Look**: each move's position with the book's move as a green arrow
+and the move you keep playing there as a red one, and the chapter's comment; you play the book's move to go on (**Skip
+to the test** goes straight on). **Test**: the same moves in a shuffled
+order, each line played from the start up to it; a miss shows the move and
+asks it again at the end of the batch. Then the next batch. It is practice:
+a right answer keeps a move's schedule, due or not, and a first miss counts
+— the **Study** moves them on. Each book's practice is in the **Log**, as
+"Difficult moves". The drill says "Your move — a difficult one" when the
+Study or a chapter's drill asks one.
 
 At a miss the trainer keeps the move you played. The next time it tells you
-the habit: "The book move is Bb5. You have played Bc4 here 2 times. Bc4 is
-your move after 1.e4 e5 2.Nf3 d6 3.d4 exd4." — the line in the chapter where
-your wrong move is the right one, a mix-up between two lines being the usual
-cause. The phone's **Log** says how many difficult moves you have.
+the habit: "The book move is Bb5. You have played Bc4 here 2 times." The
+phone's **Log** says how many difficult moves you have.
 
 A move you have not met yet is **new**: it is shown first — the book's move
 with an arrow, and how it stands among the moves played there (the most
@@ -520,9 +525,12 @@ Classical English · 14 Reverse Maroczy; 3.g3 — Other · 2 …" — each chapt
 link to its board at that position. In a game you can play one: switch the
 other off in its chapter, and the line below it goes too (the positions after
 it never arise). Left as they are, both count as yours: the drill asks each
-in its own book, says whose move it asks ("Your move — as in Classical
-English"), and takes the other book's move without a miss ("3.g3 is
-“Other”'s move here. This chapter plays another one — try again.").
+in its own book and says whose move it asks ("Your move — as in Classical
+English"). The other book's move there counts as a miss — each book's move
+is to be known in its own book — and the drill says whose it is ("3.g3 is
+“Other”'s move here; this chapter plays 3.Nf3."). The **Moves** tab lists your other books' moves
+at the position (once the move is answered), and so does the Difficult
+drill's look step.
 
 ## What comes next
 

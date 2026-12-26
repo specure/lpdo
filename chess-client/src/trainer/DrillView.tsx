@@ -33,6 +33,7 @@ import MoveStats from "./MoveStats";
 import { outsideNote, rankStretches } from "./bookReview";
 import type { LogSession } from "./studyLog";
 import { stretchFrom, stretchOf } from "./stretch";
+import { sanOf } from "./difficult";
 
 /** One of one's moves at a position where one's books disagree: the move,
  *  and the books and chapters that play it. */
@@ -53,14 +54,7 @@ interface Props {
    *  due only on lines the settings leave out, not asked — told. */
   study?: {
     learn: boolean; keys?: Set<string>; newKeys?: string[]; label: string;
-    /** The Difficult drill: `keys` asked whether due or not, each once
-     *  (again after a miss). A right answer before it is due is practice —
-     *  the schedule kept; a miss counts. */
-    practice?: boolean;
-    /** The Difficult drill's progress before this step: the moves practised,
-     *  right and missed, of `total`; `chapter`: which step of how many. */
-    difficult?: { done: number; right: number; wrong: number; total: number; chapter: { n: number; of: number } };
-    onNext?: (done: { reviewed: number; fresh: number; right: number; wrong: number }) => void; nextLabel?: string; outside?: number;
+    onNext?: (done: { reviewed: number; fresh: number }) => void; nextLabel?: string; outside?: number;
     /** The round: which, what its steps before this one did, the moves due
      *  it asks and the new ones it takes (Infinity: no limit). */
     round?: { n: number; reviewed: number; fresh: number; reviews: number; news: number; chapter?: { n: number; of: number } };
@@ -68,7 +62,8 @@ interface Props {
     book?: (cards: Record<string, Card>) => { due: number; fresh: number };
   };
   /** Where one's books disagree on one's move, by position (its hash, as in
-   *  a card's key): another book's move played here is no miss. */
+   *  a card's key): another book's move played here is a miss all the same,
+   *  the note saying whose it is. */
   conflicts?: Map<string, OtherMove[]>;
   /** One's move at the end of `path` made the main one at its position —
    *  the chapter changed where it is kept, and the package in place (its
@@ -195,11 +190,6 @@ const readLayer = (): Layer | null => { try { const v = localStorage.getItem(LAY
 /** A PGN colour code ("G", "R"…) as the desktop draws it. */
 const bookColor = (code: string) => (DRAW_COLORS.find((d) => d.code === code) ?? DRAW_COLORS[0]).rgba;
 const squares = (uci: string) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4) });
-/** A move in UCI as SAN, at `fen`; undefined where it cannot be played. */
-function sanOf(fen: string | undefined, uci: string): string | undefined {
-  if (!fen) return undefined;
-  try { return new Chess(fen).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.length > 4 ? uci[4] : undefined })?.san; } catch { return undefined; }
-}
 /** "+0.35", "−1.20", "#3", "−#2": an evaluation from White's side. */
 const fmtEval = (e: Eval) => ("mate" in e
   ? `${e.mate > 0 ? "" : "−"}#${Math.abs(e.mate)}`
@@ -305,7 +295,6 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
       const c = cs[k];
       if (c) {
         if (study && c.due <= now && !studyKeys.current.has(k)) (out ??= { ...cs })[k] = { ...c, due: Infinity };
-        else if (study?.practice && c.due > now && studyKeys.current.has(k) && !reviewed.current.has(k)) (out ??= { ...cs })[k] = { ...c, due: now };
       } else if (news && k !== next) {
         (out ??= { ...cs })[k] = { box: 0, due: Infinity, right: 0, wrong: 0, last: 0 };
       }
@@ -613,7 +602,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
   }, [phase]);
 
   /** On to the study's next step, with what this one did. */
-  const nextStudyStep = () => study?.onNext?.({ reviewed: reviewed.current.size, fresh: taught.current, right: tally.right, wrong: tally.wrong });
+  const nextStudyStep = () => study?.onNext?.({ reviewed: reviewed.current.size, fresh: taught.current });
 
   // A study step done: with Auto on, on to the next by itself.
   useEffect(() => {
@@ -647,39 +636,16 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
     return keep(key, correct ? "right" : "wrong", played);
   };
 
-  /** A miss: what the history says — the move played instead before, and
-   *  where it is one's move in the chapter (a move from another line). */
+  /** A miss: what the history says — the move played instead before. */
   const missHint = (asked: PNode, played: string | undefined): string => {
     const key = drill.cardOf.get(asked);
     if (!key || !played) return "";
     const parts: string[] = [];
     const before = playedBy[key]?.[played] ?? 0;
     if (before >= 1) parts.push(`You have played ${played} here ${before + 1} times.`);
-    const there = ownMoveElsewhere(played, asked);
-    if (there) parts.push(`${played} is your move after ${there}.`);
     return parts.length ? ` ${parts.join(" ")}` : "";
   };
 
-  /** Where `san` is one's own move in the chapter, at another position than
-   *  `asked`'s: the moves to it, as text ("1.e4 e5 2.Nf3 Nc6"), the shortest. */
-  const ownMoveElsewhere = (san: string, asked: PNode): string | null => {
-    const want = bareSan(san);
-    const askedFen = drill.fenBefore.get(asked);
-    let best: PNode[] | null = null;
-    const walk = (level: PNode[], at: PNode[]) => {
-      for (const n of level) {
-        if (best && at.length >= best.length) continue;
-        const f = drill.fenBefore.get(n) ?? n.before;
-        if (n !== asked && f && f !== askedFen && bareSan(n.san) === want && sideToMove(at) === color) best = at;
-        walk(n.children, [...at, n]);
-      }
-    };
-    walk(chapter.tree, []);
-    if (!best) return null;
-    const moves: PNode[] = best;
-    if (!moves.length) return "the start";
-    return moves.map((m, i) => `${i % 2 === 0 ? `${i / 2 + 1}.` : ""}${m.san}`).join(" ");
-  };
 
   /** The figures of the position at hand: the moves from it. */
   const statsHere = () => (path.length ? path[path.length - 1].stats : chapter.start.stats);
@@ -729,16 +695,15 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
     const main = target ?? nextMoves(drill, path)[0];
     if (!main) return false;
     // Another book's (or chapter's) move here, where one's books disagree:
-    // no miss — the move asked is this chapter's.
+    // a miss all the same — the move asked is this chapter's — said whose.
     const other = otherMove(main, uci);
-    if (other) {
+    const whoseNote = other ? (() => {
       const src = other.sources.find((x) => x.chapter_id !== chapterId) ?? other.sources[0];
       const whose = src.book === chapter.book.name ? `the chapter “${src.chapter}”` : `“${src.book}”`;
-      setNote({ text: `${other.san} is ${whose}'s move here. This chapter plays another one — try again.`, tone: "info" });
-      return false;
-    }
+      return ` ${other.san} is ${whose}'s move here; this chapter plays ${main.san}.`;
+    })() : "";
     const played = sanOf(drill.fenBefore.get(main), uci);
-    const hint = missHint(main, played);
+    const hint = whoseNote + missHint(main, played);
     answer(main, false, played);
     setMissedPlies((m) => (m.includes(path.length) ? m : [...m, path.length]));
     const book = `The book move is ${describeBookMove(main, statsHere())}`;
@@ -1235,6 +1200,31 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
                   </div>
                 </div>
               )}
+              {/* One's other books' (and chapters') moves here, where they
+                  disagree with this one — not while the move is asked. */}
+              {ownHere && phase !== "own" && (() => {
+                const node = bookHere[0];
+                const ms = node ? disagreed(node) : undefined;
+                if (!ms) return null;
+                const others = ms.map((m) => ({ ...m, sources: m.sources.filter((x) => x.chapter_id !== chapterId) })).filter((m) => m.sources.length);
+                if (!others.length) return null;
+                const no = `${Math.floor(path.length / 2) + 1}${path.length % 2 ? "…" : "."}`;
+                return (
+                  <div className="text-label-md space-y-0.5">
+                    <div className="text-on-surface-variant">Your other books here</div>
+                    {others.map((m) => (
+                      <div key={m.uci} className="flex items-baseline gap-2">
+                        <span className="w-16 shrink-0 font-mono">{no}{m.san}</span>
+                        <span className="flex-1 min-w-0 text-on-surface-variant">
+                          {m.sources.map((x) => (x.book === chapter.book.name ? `this book · ${x.chapter}` : `${x.book} · ${x.chapter}`)).join("; ")}
+                          {m.uci === node.uci ? " — as here" : ""}
+                        </span>
+                      </div>
+                    ))}
+                    <div className="text-label-sm text-on-surface-variant">Asked here: this chapter's move — another book's counts as a miss.</div>
+                  </div>
+                );
+              })()}
               {/* The database's moves from the position on the board, as the
                   book's above. */}
               <MoveStats move={bookNext} ply={path.length} stats={statsHere()} own={sideToMove(path) === color} analysed={!!chapter.start.stats}
@@ -1290,29 +1280,12 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
                     {" · "}{study.round.fresh + taught.current}{Number.isFinite(study.round.news) ? ` of ${study.round.news}` : ""} new
                   </div>
                 )}
-                {study?.difficult && (() => {
-                  const d = study.difficult;
-                  const here = [...studyKeys.current].filter((k) => reviewed.current.has(k)).length;
-                  const still = cards ? [...studyKeys.current].filter((k) => cards[k]?.hard).length : null;
-                  return (<>
-                    <div className="text-on-surface">
-                      Difficult moves: {Math.min(d.total, d.done + reviewed.current.size)} of {d.total} practised
-                      {" · "}<span className="text-success">{d.right + tally.right} right</span>
-                      {" · "}<span className="text-error">{d.wrong + tally.wrong} missed</span>
-                    </div>
-                    <div>
-                      {d.chapter.of > 1 ? `This chapter (${d.chapter.n} of ${d.chapter.of})` : "This chapter"}: {here} of {studyKeys.current.size} practised
-                      {still != null && still < studyKeys.current.size && <> · {studyKeys.current.size - still} cleared</>}
-                    </div>
-                    <div className="text-label-sm">A right answer before a move is due is practice — its schedule kept; a miss counts.</div>
-                  </>);
-                })()}
                 {study?.book && cards && (() => { const b = study.book(cards); return <div>The book: {b.due} due · {b.fresh} new</div>; })()}
-                {counts && !study?.practice && <div>{study ? `This chapter${study.round?.chapter ? ` (${study.round.chapter.n} of ${study.round.chapter.of} to review)` : ""}: ` : ""}{counts.total} moves · {counts.fresh} new · {counts.due} due</div>}
+                {counts && <div>{study ? `This chapter${study.round?.chapter ? ` (${study.round.chapter.n} of ${study.round.chapter.of} to review)` : ""}: ` : ""}{counts.total} moves · {counts.fresh} new · {counts.due} due</div>}
                 {study?.outside != null && outsideNote(study.outside, coverage, cut) && (
                   <div className="text-tertiary">{outsideNote(study.outside, coverage, cut)}</div>
                 )}
-                {perDay > 0 && !study?.practice && <div>New today: {today.met} of {budget}</div>}
+                {perDay > 0 && <div>New today: {today.met} of {budget}</div>}
                 <div>This session: <span className="text-success">{tally.right} right</span> · <span className="text-error">{tally.wrong} missed</span>{tally.fresh > 0 && <> · {tally.fresh} new</>}</div>
               </div>
             </>)}

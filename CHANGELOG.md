@@ -13,9 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   goes on as a normal move; missed twice again, it is difficult again. Worked
   out from all your answers, so it starts with your history. Difficult moves
   come first in a book's Study, and **Difficult · N** (phone and desktop)
-  practises them whether due or not. At a miss the move you played is kept:
-  the trainer says how often you played it there, and the line where it is
-  your move. The phone's Log counts them.
+  practises them in batches of 10: look at each (the book's move as a green
+  arrow, the one you keep playing as a red one), then a shuffled test, each
+  in its line — practice, a right answer keeping the schedule, a miss
+  counting. At a miss the move you played is kept:
+  the trainer says how often you played it there. The phone's Log counts
+  them.
 - **Phone trainer: review reminder** — in **Server**, **Review reminder**
   has the server send a notification when a book the list shows (its colour,
   ★ Favourites only) has 45 or more learnt moves due for review (new moves do
@@ -94,6 +97,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   book's moves is reviewed, its line, as one tapped in the Tree tab.
 
 ### Changed
+- **Another book's move is a miss** — where your active books give you
+  different moves in a position, playing the other book's move now counts
+  as a miss (it was taken with "try again"); the drill still says whose move
+  it is.
 - **The Analysis page is now Boards** — the page of the games opened on the
   board, with its menu entries: **Open in Boards**, **Open the 3 selected in
   Boards**. The name Analysis now belongs to the new page of one's games
