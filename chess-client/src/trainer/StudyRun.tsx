@@ -55,6 +55,8 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
   const [pkg, setPkg] = useState<LpdoChapter | null>(null);
   // The round so far: moves reviewed, new ones taught; its difficult moves cleared and missed.
   const [tally, setTally] = useState({ reviewed: 0, fresh: 0 });
+  // The round's first answers so far, right and missed (its steps done).
+  const [answers, setAnswers] = useState({ right: 0, wrong: 0 });
   const [hardTally, setHardTally] = useState({ cleared: 0, missed: 0 });
   // The round's difficult moves, where they are.
   const [hardItems, setHardItems] = useState<Item[]>([]);
@@ -166,6 +168,7 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
       const t = { reviewed: d.reviewed, fresh: d.fresh };
       setSteps(s);
       setTally(t);
+      setAnswers({ right: 0, wrong: 0 });
       setHardTally({ cleared: 0, missed: 0 });
       hardDone.current = false;
       setNext(null);
@@ -201,6 +204,7 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
           onNext: (d) => {
             const t = { reviewed: tally.reviewed + d.reviewed, fresh: tally.fresh + d.fresh };
             setTally(t);
+            setAnswers((a) => ({ right: a.right + d.right, wrong: a.wrong + d.wrong }));
             void advance(steps, at + 1, t);
           },
           nextLabel: "Next ›",
@@ -208,6 +212,8 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
             n: round,
             reviewed: tally.reviewed,
             fresh: tally.fresh,
+            right: answers.right,
+            wrong: answers.wrong,
             reviews: base.reviewed + steps.reduce((n, s) => n + (s.keys?.size ?? 0), 0),
             news: newQuota,
             // A review step: which of the round's chapters with moves due.

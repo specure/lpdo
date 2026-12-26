@@ -54,10 +54,10 @@ interface Props {
    *  due only on lines the settings leave out, not asked — told. */
   study?: {
     learn: boolean; keys?: Set<string>; newKeys?: string[]; label: string;
-    onNext?: (done: { reviewed: number; fresh: number }) => void; nextLabel?: string; outside?: number;
+    onNext?: (done: { reviewed: number; fresh: number; right: number; wrong: number }) => void; nextLabel?: string; outside?: number;
     /** The round: which, what its steps before this one did, the moves due
      *  it asks and the new ones it takes (Infinity: no limit). */
-    round?: { n: number; reviewed: number; fresh: number; reviews: number; news: number; chapter?: { n: number; of: number }; difficult?: { cleared: number; missed: number } };
+    round?: { n: number; reviewed: number; fresh: number; reviews: number; news: number; right?: number; wrong?: number; chapter?: { n: number; of: number }; difficult?: { cleared: number; missed: number } };
     /** The book's moves due and new (on the drill's lines), as the cards stand. */
     book?: (cards: Record<string, Card>) => { due: number; fresh: number; hard?: number };
   };
@@ -602,7 +602,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
   }, [phase]);
 
   /** On to the study's next step, with what this one did. */
-  const nextStudyStep = () => study?.onNext?.({ reviewed: reviewed.current.size, fresh: taught.current });
+  const nextStudyStep = () => study?.onNext?.({ reviewed: reviewed.current.size, fresh: taught.current, right: tally.right, wrong: tally.wrong });
 
   // A study step done: with Auto on, on to the next by itself.
   useEffect(() => {
@@ -1074,7 +1074,10 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
           {testing && (
             <div className="shrink-0 mt-1 mx-3 pt-2 border-t border-outline/40 text-body-sm text-on-surface-variant space-y-1">
               {progress && !anyLine && <div className="text-title-sm text-on-surface tabular-nums">{progress}</div>}
-              <div>This session: <span className="text-success">{tally.right} right</span> · <span className="text-error">{tally.wrong} missed</span>{tally.fresh > 0 && <> · {tally.fresh} new</>}</div>
+              {/* A study: the round's answers so far, its steps before this one counted. */}
+              {study?.round
+                ? <div>This round: <span className="text-success">{(study.round.right ?? 0) + tally.right} right</span> · <span className="text-error">{(study.round.wrong ?? 0) + tally.wrong} missed</span></div>
+                : <div>This session: <span className="text-success">{tally.right} right</span> · <span className="text-error">{tally.wrong} missed</span>{tally.fresh > 0 && <> · {tally.fresh} new</>}</div>}
               {study?.round?.difficult && (
                 <div>Round {study.round.n}: {study.round.difficult.cleared + study.round.difficult.missed} difficult — {study.round.difficult.cleared} cleared</div>
               )}
@@ -1322,7 +1325,8 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
                   <div className="text-tertiary">{outsideNote(study.outside, coverage, cut)}</div>
                 )}
                 {perDay > 0 && <div>New today: {today.met} of {budget}</div>}
-                <div>This session: <span className="text-success">{tally.right} right</span> · <span className="text-error">{tally.wrong} missed</span>{tally.fresh > 0 && <> · {tally.fresh} new</>}</div>
+                {study?.round && <div>This round: <span className="text-success">{(study.round.right ?? 0) + tally.right} right</span> · <span className="text-error">{(study.round.wrong ?? 0) + tally.wrong} missed</span></div>}
+                <div>{study ? "This chapter" : "This session"}: <span className="text-success">{tally.right} right</span> · <span className="text-error">{tally.wrong} missed</span>{tally.fresh > 0 && <> · {tally.fresh} new</>}</div>
               </div>
             </>)}
           </div>
