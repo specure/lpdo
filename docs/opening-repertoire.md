@@ -296,7 +296,10 @@ steps. **Look**: each move's position with the book's move as a green arrow
 and the move you keep playing there as a red one, and the chapter's comment; you play the book's move to go on (**Skip
 to the test** goes straight on). **Test**: the same moves in a shuffled
 order, each line played from the start up to it; a miss shows the move and
-asks it again at the end of the batch. Then the next batch. It is practice:
+asks it again at the end of the batch. Then the next batch. A batch
+completed is kept as practised today, on the device: started again the same
+day, the drill goes on with the moves not practised yet (and, all done,
+offers **Practise again**). It is practice:
 a right answer keeps a move's schedule, due or not, and a first miss counts
 — the **Study** moves them on. Each book's practice is in the **Log**, as
 "Difficult moves". The drill says "Your move — a difficult one" when the

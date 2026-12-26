@@ -43,3 +43,31 @@ export function usualMiss(played: Record<string, number> | undefined): { san: st
   for (const [san, n] of Object.entries(played)) if (!out || n > out.n) out = { san, n };
   return out;
 }
+
+// The difficult moves practised today, in completed batches — kept on this
+// device, so the drill started again the same day goes on with the rest.
+const DONE_KEY = "lpdoDifficultDone";
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/** The moves (card keys) practised today in a completed batch. */
+export function practisedToday(): Set<string> {
+  try {
+    const v = JSON.parse(localStorage.getItem(DONE_KEY) ?? "null") as { day: string; keys: string[] } | null;
+    return new Set(v && v.day === today() ? v.keys : []);
+  } catch { return new Set(); }
+}
+
+/** A batch completed: its moves kept as practised today. */
+export function markPractised(keys: string[]): void {
+  const s = practisedToday();
+  for (const k of keys) s.add(k);
+  try { localStorage.setItem(DONE_KEY, JSON.stringify({ day: today(), keys: [...s] })); } catch { /* not kept */ }
+}
+
+/** Today's practised moves forgotten: all of them asked again. */
+export function clearPractised(): void {
+  try { localStorage.removeItem(DONE_KEY); } catch { /* nothing kept */ }
+}

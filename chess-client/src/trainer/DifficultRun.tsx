@@ -11,7 +11,9 @@
 //
 // Practice only: nothing here moves a move on — a right answer keeps its
 // schedule, due or not; a first miss counts (back to its ladder's start),
-// with the move played. The schedule moves on in the Study. Optional,
+// with the move played. The schedule moves on in the Study. A batch
+// completed is kept as practised today (on this device): the drill started
+// again the same day goes on with the moves not practised yet. Optional,
 // beside the Study. Each book's practice goes in the study log as a drill
 // of "Difficult moves".
 
@@ -22,7 +24,7 @@ import { startSession, type LogSession } from "./studyLog";
 import DrillBoard, { HINT_COLOR } from "./DrillBoard";
 import type { OtherMove } from "./DrillView";
 import { buildDrill, drillCoverage, drillCut, drillEvent, type Card, type CardStore, type Drill, type Played } from "./drill";
-import { movesText, pathTo, sanOf, uciOf, usualMiss } from "./difficult";
+import { clearPractised, markPractised, movesText, pathTo, practisedToday, sanOf, uciOf, usualMiss } from "./difficult";
 
 /** Moves a batch looks at, then tests. */
 export const BATCH = 10;
@@ -62,7 +64,7 @@ function shuffled<T>(xs: T[]): T[] {
 const sq = (uci: string) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4) });
 const same = (a: string, b: string) => a.slice(0, 4) === b.slice(0, 4) && (a[4] ?? "q") === (b[4] ?? "q");
 
-type Phase = "loading" | "empty" | "look" | "replay" | "ask" | "missed" | "right" | "batchDone" | "done";
+type Phase = "loading" | "empty" | "allDone" | "look" | "replay" | "ask" | "missed" | "right" | "batchDone" | "done";
 
 export default function DifficultRun({ title, books, load, store, conflicts, onClose }: {
   /** What is drilled: a book's name, or "" for the books shown. */
@@ -74,6 +76,9 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
   onClose: () => void;
 }) {
   const [items, setItems] = useState<Item[]>([]);
+  // Every difficult move, and how many of them were practised earlier today.
+  const [all, setAll] = useState<Item[]>([]);
+  const [earlier, setEarlier] = useState(0);
   const [playedBy, setPlayedBy] = useState<Played>({});
   const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("loading");
@@ -111,17 +116,27 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
         for (let i = 0; i < want.length; i += 3) {
           pkgs.push(...await Promise.all(want.slice(i, i + 3).map((w) => load(w.id).then((pkg) => ({ book: w.book, color: w.color, pkg })))));
         }
-        const its = planDifficult(pkgs, cards, Date.now(), drillCoverage(), drillCut());
+        const every = planDifficult(pkgs, cards, Date.now(), drillCoverage(), drillCut());
         if (gone.current) return;
         setPlayedBy(played);
-        setItems(its);
-        if (!its.length) { setPhase("empty"); return; }
-        startLook(0, its);
+        setAll(every);
+        begin(every);
       } catch (e) {
         if (!gone.current) setError(String(e));
       }
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** The moves not practised today, from the first batch; none left: said so. */
+  function begin(every: Item[]) {
+    if (!every.length) { setPhase("empty"); return; }
+    const done = practisedToday();
+    const its = every.filter((it) => !done.has(it.key));
+    setEarlier(every.length - its.length);
+    setItems(its);
+    if (!its.length) { setPhase("allDone"); return; }
+    startLook(0, its);
+  }
 
   const batches = Math.ceil(items.length / BATCH);
   const inBatch = (b: number, its = items) => its.slice(b * BATCH, (b + 1) * BATCH);
@@ -177,6 +192,7 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
   function nextInTest(q: number[], at: number) {
     if (at + 1 < q.length) { replayTo(q, at + 1); return; }
     setNote(null);
+    markPractised(inBatch(batch).map((it) => it.key));
     setPhase(batch + 1 < batches ? "batchDone" : "done");
   }
 
@@ -271,6 +287,20 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
   }, [item, phase, playedBy]);
 
   const pill = "h-8 px-3 rounded-full text-label-md";
+  if (phase === "allDone") {
+    return (
+      <div className="h-full flex flex-col items-center justify-center gap-3 px-6 text-body-md text-on-surface-variant text-center">
+        <div className="flex flex-col items-center gap-2 max-w-md">
+          <span className="text-title-md text-on-surface">All {all.length} difficult {all.length === 1 ? "move" : "moves"} practised today</span>
+          <span>The Study asks them when they are due. Practise them again now, if you like.</span>
+        </div>
+        <div className="flex gap-2">
+          <button onClick={() => { clearPractised(); setTotal({ right: 0, wrong: 0 }); begin(all); }} className={`${pill} bg-primary text-on-primary hover:brightness-110`}>Practise again</button>
+          <button onClick={onClose} className={`${pill} text-primary hover:bg-primary/8`}>Done</button>
+        </div>
+      </div>
+    );
+  }
   if (phase === "loading" || phase === "empty" || error) {
     return (
       <div className="h-full flex flex-col items-center justify-center gap-3 px-6 text-body-md text-on-surface-variant text-center">
@@ -307,7 +337,7 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
         <div className="min-w-0 flex-1 short:flex short:items-baseline short:gap-2">
           <div className="text-body-md truncate short:text-label-md">Difficult moves{title ? ` · ${title}` : ""}</div>
           <div className="text-label-sm text-on-surface-variant truncate">
-            Batch {batch + 1} of {batches}
+            Batch {batch + 1} of {batches}{earlier ? ` (${earlier} practised earlier today)` : ""}
             {phase === "look" ? ` · look ${lookAt + 1} of ${inBatch(batch).length}` : !done ? ` · test ${Math.min(qAt + 1, queue.length)} of ${queue.length}` : ""}
             {shown ? ` · ${shown.drill.chapter.name}${title ? "" : ` (${shown.book})`}` : ""}
           </div>
