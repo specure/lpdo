@@ -6,7 +6,7 @@
 // 1. Look — each move's position, the book's move as a green arrow, the
 //    move one keeps playing there instead as a red one, the drill's tabs;
 //    the book's move played on the board to go on. The whole line can be
-//    stepped through (⏮ ◀ ▶ ⏭, ← →), the tabs following.
+//    stepped through (the drill's step buttons, ← →), the tabs following.
 // 2. Test — the same moves in a shuffled order, each line played from the
 //    start up to the position (at the drill's pace), the move asked, the tabs hidden. Right at the
 //    first answer: cleared — out of the backlog, learnt again (asked
@@ -22,7 +22,7 @@ import { Chess } from "chess.js";
 import type { LpdoChapter, PNode, Side } from "./format";
 import type { LogSession } from "./studyLog";
 import DrillBoard, { HINT_COLOR } from "./DrillBoard";
-import { fmtEval, Tree, type OtherMove } from "./DrillView";
+import { fmtEval, STEP_ICONS, Tree, type OtherMove } from "./DrillView";
 import MoveStats from "./MoveStats";
 import { bareSan } from "./format";
 import { buildDrill, drillEvent, type CardStore, type Drill, type Played } from "./drill";
@@ -528,20 +528,24 @@ export default function DifficultRun({ items, label, store, conflicts, log, onDo
               {(phase === "look" || phase === "again") && (<>
                 {/* Through the line: from the start, past the move, to the end of the chapter's main continuation. */}
                 <div className="flex items-center gap-1">
-                  {([["⏮", 0, "The start"], ["◀", ply - 1, "A move back (←)"], ["▶", ply + 1, "A move on (→)"], ["⏭", lineFens.length - 1, "The end of the line"]] as const).map(([icon, to, label]) => (
-                    <button key={label} onClick={() => stepTo(to)} aria-label={label} title={label}
+                  {([["first", 0, "To the start (Home)"], ["back", ply - 1, "A move back (←)"], ["on", ply + 1, "A move on (→)"], ["last", lineFens.length - 1, "To the end of the line (End)"]] as const).map(([icon, to, label]) => (
+                    <button key={icon} onClick={() => stepTo(to)} aria-label={label} title={label}
                       disabled={(to < ply && ply === 0) || (to > ply && ply >= lineFens.length - 1)}
-                      className="w-10 h-8 rounded-full text-label-lg text-on-surface-variant hover:bg-on-surface/8 disabled:opacity-30">{icon}</button>
+                      className="h-9 flex-1 inline-flex items-center justify-center rounded-md bg-surface-container text-on-surface hover:bg-on-surface/8 disabled:opacity-35">
+                      <svg viewBox="0 0 24 24" className="w-5 h-5 fill-current" aria-hidden="true"><path d={STEP_ICONS[icon]} /></svg>
+                    </button>
                   ))}
-                  <span className="flex-1 min-w-0 truncate text-label-md text-on-surface-variant">
-                    {exploring ? (ply ? `after ${Math.floor((ply - 1) / 2) + 1}${(ply - 1) % 2 ? "…" : "."}${line[ply - 1].san}` : "the start") : ""}
-                  </span>
-                  {exploring && (
+                </div>
+                {exploring && (
+                  <div className="flex items-center gap-2">
+                    <span className="flex-1 min-w-0 truncate text-label-md text-on-surface-variant">
+                      {ply ? `After ${Math.floor((ply - 1) / 2) + 1}${(ply - 1) % 2 ? "…" : "."}${line[ply - 1].san}` : "The start"}
+                    </span>
                     <button onClick={() => stepTo(shown.path.length)} className={`${pill} bg-secondary-container text-on-secondary-container hover:brightness-110`}>
                       Back to the move
                     </button>
-                  )}
-                </div>
+                  </div>
+                )}
                 {tabs(exploring ? { ...shown, path: line.slice(0, Math.min(ply, line.length - 1)), node: line[Math.min(ply, line.length - 1)] } : shown)}
               </>)}
             </>)}

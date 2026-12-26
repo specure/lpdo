@@ -169,7 +169,7 @@ export function Tree({ nodes, path, inSession, onLine, at, pick, depth = 0 }: {
 }
 
 /** The replay's steps, drawn: as characters iOS shows them as emoji. */
-const STEP_ICONS = {
+export const STEP_ICONS = {
   first: "M6 5h2v14H6zM19 5v14L9 12z",
   back: "M17 5v14L6 12z",
   on: "M7 5v14l11-7z",
