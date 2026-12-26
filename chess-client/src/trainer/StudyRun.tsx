@@ -169,7 +169,8 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
       const t = { reviewed: d.reviewed, fresh: d.fresh };
       setSteps(s);
       setTally(t);
-      setAnswers({ right: 0, wrong: 0 });
+      // A round left part-way today: its answers so far.
+      setAnswers({ right: d.right ?? 0, wrong: d.wrong ?? 0 });
       setHardTally({ cleared: 0, missed: 0 });
       hardDone.current = false;
       setNext(null);

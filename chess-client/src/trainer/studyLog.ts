@@ -41,8 +41,9 @@ export interface LogEntry {
 }
 
 /** A book's study on a day: rounds finished, and the round going on — the
- *  moves it has reviewed and taught so far. */
-export interface BookDay { rounds: number; reviewed: number; fresh: number }
+ *  moves it has reviewed and taught so far, and its first answers right and
+ *  missed (absent on days kept before: none). */
+export interface BookDay { rounds: number; reviewed: number; fresh: number; right?: number; wrong?: number }
 
 interface Log { entries: LogEntry[]; books: Record<string, BookDay> }
 
@@ -154,13 +155,14 @@ export function startSession(what: { kind: "study" | "drill"; book: string; colo
     if (what.kind !== "study") return;
     const k = bookKey(what.book, what.color);
     const b = l.books[k] ?? { rounds: 0, reviewed: 0, fresh: 0 };
-    l.books[k] = { rounds: b.rounds, reviewed: b.reviewed + (d.reviewed ?? 0), fresh: b.fresh + (d.fresh ?? 0) };
+    l.books[k] = { rounds: b.rounds, reviewed: b.reviewed + (d.reviewed ?? 0), fresh: b.fresh + (d.fresh ?? 0), right: (b.right ?? 0) + (d.right ?? 0), wrong: (b.wrong ?? 0) + (d.wrong ?? 0) };
   };
   return {
     answer: (key, right) => update((e, l) => {
       if (e.keys.includes(key)) return;
       e.keys.push(key);
       if (right) e.right++; else e.wrong++;
+      round(l, right ? { right: 1 } : { wrong: 1 });
       if (!e.shownKeys.includes(key)) { e.reviewed++; round(l, { reviewed: 1 }); }
     }),
     difficult: (key, cleared) => update((e) => {
