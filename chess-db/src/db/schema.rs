@@ -236,6 +236,7 @@ pub fn init(conn: &Connection) -> Result<()> {
     init_repertoire(conn)?;
     init_drill(conn)?;
     crate::study::init(conn)?;
+    crate::study_log::init(conn)?;
     crate::repertoire::fill_positions_hashes(conn)?;
     init_schedule(conn)?;
 

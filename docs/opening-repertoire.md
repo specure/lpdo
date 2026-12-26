@@ -453,7 +453,10 @@ the study goes on from one chapter to the next by itself; off, **Next ›**.
 The day's rounds are kept on the device: opening **Study** again the same day
 goes on with the next round, and a round left part-way is taken up where it
 was. On the phone, **Log** shows what you studied — the last 30 days as a
-bar a day, this week's figures, and each day by book and chapter.
+bar a day, this week's figures, and each day by book and chapter. A phone
+linked to the server sends its log on each sync, and the server keeps it for
+good: a phone whose storage was cleared gets the last 30 days back at the
+next sync.
 
 Everything is on each chapter's lines as **Lines** and **Cut rare ends** set
 them (as its drill has them). A move you learnt on a line your settings now
