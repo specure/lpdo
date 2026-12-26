@@ -1,0 +1,78 @@
+#!/bin/sh
+# lpdo-update — install a draft release on the LPDO server through one
+# restricted SSH key (see scripts/deploy-draft.sh, which drives it).
+#
+# Installed once on the server, by hand:
+#
+#   sudo install -o root -g root -m 755 lpdo-update /usr/local/sbin/lpdo-update
+#   echo "$USER ALL=(root) NOPASSWD: /usr/local/sbin/lpdo-update" | sudo tee /etc/sudoers.d/lpdo-update
+#   sudo chmod 440 /etc/sudoers.d/lpdo-update && sudo visudo -c
+#
+# and the deploy key in ~/.ssh/authorized_keys, held to this one command:
+#
+#   restrict,command="/usr/local/sbin/lpdo-update" ssh-ed25519 AAAA... lpdo-update
+#
+# Called by ssh, the request is in SSH_ORIGINAL_COMMAND; the script runs
+# itself again as root through sudo (only this script is allowed without a
+# password). Requests:
+#
+#   put server | put cli   a package on stdin — kept only if it really is
+#                          lpdo-server / lpdo-cli
+#   install                both packages installed, then the service status
+#   status                 the installed versions and the service status
+#
+# Anything else is refused. A .deb runs its install scripts as root: whoever
+# holds the deploy key can run code as root here — keep the key safe.
+
+set -eu
+set -f
+
+if [ "$(id -u)" != 0 ]; then
+  # shellcheck disable=SC2086 # split on purpose; checked below, as root
+  set -- ${SSH_ORIGINAL_COMMAND:-}
+  exec sudo -n /usr/local/sbin/lpdo-update "$@"
+fi
+
+dir=/var/lib/lpdo-update
+mkdir -p "$dir"
+chmod 700 "$dir"
+# At most 300 MB a package.
+limit=314572800
+
+status() {
+  dpkg-query -W -f '${Package} ${Version}\n' lpdo-server lpdo-cli 2>/dev/null || true
+  systemctl status lpdo-server --no-pager 2>&1 | head -5 || true
+}
+
+case "${1:-} ${2:-}" in
+  "put server" | "put cli")
+    want="lpdo-$2"
+    f="$dir/$want.deb"
+    head -c "$limit" > "$f.part"
+    pkg=$(dpkg-deb -f "$f.part" Package 2>/dev/null || true)
+    if [ "$pkg" != "$want" ]; then
+      rm -f "$f.part"
+      echo "refused: not an $want package" >&2
+      exit 1
+    fi
+    mv "$f.part" "$f"
+    echo "received $want $(dpkg-deb -f "$f" Version)"
+    ;;
+  "install ")
+    if [ ! -f "$dir/lpdo-server.deb" ] || [ ! -f "$dir/lpdo-cli.deb" ]; then
+      echo "refused: send both packages first (put cli, put server)" >&2
+      exit 1
+    fi
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -q --allow-downgrades \
+      "$dir/lpdo-cli.deb" "$dir/lpdo-server.deb"
+    rm -f "$dir/lpdo-cli.deb" "$dir/lpdo-server.deb"
+    status
+    ;;
+  "status ")
+    status
+    ;;
+  *)
+    echo "usage: put server | put cli | install | status" >&2
+    exit 2
+    ;;
+esac
