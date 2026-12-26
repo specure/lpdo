@@ -21,7 +21,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use duckdb::{params, Connection};
-use ring::rand::{SecureRandom, SystemRandom};
+use ring::rand::SystemRandom;
 use ring::{aead, agreement, hmac, signature};
 use serde::{Deserialize, Serialize};
 
@@ -283,8 +283,8 @@ pub fn encrypt(keys: &Keys, plaintext: &[u8]) -> Result<Vec<u8>> {
     let as_public = mine.compute_public_key().map_err(|_| anyhow!("ecdh key"))?.as_ref().to_vec();
     let ecdh = agreement::agree_ephemeral(mine, &agreement::UnparsedPublicKey::new(&agreement::ECDH_P256, &ua_public), |s| s.to_vec())
         .map_err(|_| anyhow!("the phone's push key is not usable"))?;
-    let mut salt = [0u8; 16];
-    rng.fill(&mut salt).map_err(|_| anyhow!("random"))?;
+    // A fresh random salt for each message.
+    let salt: [u8; 16] = ring::rand::generate(&rng).map_err(|_| anyhow!("random"))?.expose();
     encrypt_with(&ecdh, &as_public, &ua_public, &auth, &salt, plaintext)
 }
 
