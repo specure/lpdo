@@ -7,8 +7,8 @@
 // arrives on the next start) and from the cache when not. No requests leave
 // for anywhere else.
 
-const VERSION = "81cf3842ae9f"; // set by the build
-const PRECACHE = ["./","./assets/buffer-t-zD7YZQ.js","./assets/bytewords-BLrcPJ5F.js","./assets/cbor-D9u2RYLD.js","./assets/fountainUtils-DxJljy5b.js","./assets/index-BbXJcb15.js","./assets/index-DhjAa5AL.css","./assets/utils-OmD2SOL4.js","./icon-180.png","./icon-192.png","./icon-512.png","./index.html","./manifest.webmanifest"]; // set by the build
+const VERSION = "4edf8c473fe4"; // set by the build
+const PRECACHE = ["./","./assets/buffer-OPtRXUCt.js","./assets/bytewords-Cyl0RhJG.js","./assets/cbor-D58TdDkj.js","./assets/fountainUtils-MCnIclmd.js","./assets/index-Bs_I8hjy.js","./assets/index-DhjAa5AL.css","./assets/utils-ayoHbN_A.js","./icon-180.png","./icon-192.png","./icon-512.png","./index.html","./manifest.webmanifest"]; // set by the build
 const CACHE = `lpdo-trainer-${VERSION}`;
 
 self.addEventListener("install", (e) => {
@@ -41,4 +41,24 @@ self.addEventListener("fetch", (e) => {
     if (res.ok) { const copy = res.clone(); void caches.open(CACHE).then((c) => c.put(req, copy)); }
     return res;
   })));
+});
+
+// The review reminder (push.rs on the server): a book with its moves to
+// review over the threshold. The message comes encrypted through the
+// phone's push service; shown, with the app's badge.
+self.addEventListener("push", (e) => {
+  let m = { title: "LPDO Trainer", body: "", badge: 0, tag: "lpdo-review" };
+  try { m = { ...m, ...e.data.json() }; } catch { /* text, or nothing */ }
+  e.waitUntil(Promise.all([
+    self.registration.showNotification(m.title, { body: m.body, tag: m.tag, icon: "./icon-192.png", badge: "./icon-192.png", data: { url: "./" } }),
+    m.badge > 0 && self.navigator.setAppBadge ? self.navigator.setAppBadge(m.badge).catch(() => {}) : Promise.resolve(),
+  ]));
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => {
+    const c = cs[0];
+    return c ? c.focus() : self.clients.openWindow("./");
+  }));
 });
