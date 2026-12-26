@@ -17,6 +17,7 @@ import { promoteInGame } from "../trainer/promote";
 import { applyEvent, applySettings, currentSettings, setSettingsSink, type Card, type DrillEvent, type DrillSettings } from "../trainer/drill";
 import type { Eval, LpdoChapter, Side } from "../trainer/format";
 import type { OtherMove } from "../trainer/DrillView";
+import { changedSince, LOG_DAYS, localDay, mergeEntries, type LogEntry } from "../trainer/studyLog";
 import { cardStore, deleteChapterById, getMeta, listChapters, putMeta, replaceCards, saveChapter } from "./db";
 
 /** The server: its address and access token. */
@@ -41,9 +42,11 @@ export interface SyncState {
   conflicts: { position: string; moves: OtherMove[] }[];
   /** The settings changed here while the server was not reached. */
   settingsDirty: boolean;
+  /** The study log sent up to here: its sessions answered in until then (ms). */
+  logSent: number;
 }
 
-const EMPTY: SyncState = { imported: false, at: null, summary: null, chapters: {}, books: [], off: [], conflicts: [], settingsDirty: false };
+const EMPTY: SyncState = { imported: false, at: null, summary: null, chapters: {}, books: [], off: [], conflicts: [], settingsDirty: false, logSent: 0 };
 
 export const loadLink = () => getMeta<Link>("server");
 export const saveLink = (l: Link | null) => putMeta("server", l);
@@ -127,6 +130,20 @@ export async function sync(link: Link, onStep?: (what: string) => void): Promise
     // Only those sent: an answer given meanwhile waits for the next sync.
     const left = (await loadPending()).filter((e) => !pending.some((p) => p.id === e.id));
     await savePending(left);
+  }
+  // 2b. The study log: kept on the server for good — this phone's sessions
+  // sent, and the server's last 30 days taken in (a phone cleared gets its
+  // log back). A server without it (older): the log stays on the phone.
+  try {
+    const now = Date.now();
+    const mine = changedSince(state.logSent);
+    if (mine.length) await call(link, "/drill/log", { method: "POST", body: { entries: mine } });
+    state.logSent = now;
+    const since = localDay(now - (LOG_DAYS - 1) * 24 * 60 * 60 * 1000);
+    mergeEntries(await call<LogEntry[]>(link, `/drill/log?since=${since}`));
+    await saveSyncState(state);
+  } catch (e) {
+    if (!(e instanceof Error && / 404 /.test(e.message))) throw e;
   }
   // 3. The settings: this phone's change first, then the server's.
   if (state.settingsDirty) {
