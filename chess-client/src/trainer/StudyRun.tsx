@@ -248,7 +248,9 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
           onLines: (ls) => { stepLines.current.set(at, ls); },
           onPrevStep: stepBefore() !== null ? (review) => void goTo(stepBefore()!, "last", review) : undefined,
           onNextStep: at < front && stepAfter() !== null ? (review) => void goTo(stepAfter()!, "first", review) : undefined,
-          nextLabel: "Next ›",
+          // The last of the moves due, new ones next: a stop, Auto or not.
+          pauseAfter: at === front && !step.learn && !!steps[at + 1]?.learn,
+          nextLabel: at === front && !step.learn && steps[at + 1]?.learn ? "On to the new moves ›" : "Next ›",
           round: {
             n: round,
             reviewed: tally.reviewed,

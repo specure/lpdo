@@ -78,6 +78,9 @@ interface Props {
      *  (its first line). Absent: this is where the round is — the lines go
      *  on. */
     onNextStep?: (review: boolean) => void;
+    /** The last step of the moves due, the new ones next: it stops at its
+     *  end even with Auto on — to look back over the lines first. */
+    pauseAfter?: boolean;
     /** The book's moves due and new (on the drill's lines), as the cards stand. */
     book?: (cards: Record<string, Card>) => { due: number; fresh: number; hard?: number };
   };
@@ -271,7 +274,14 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
   const endLearning = () => { setLearning(null); learnAsk.current = new Set(); learnTest.current = false; };
   const [tab, setTab] = useState<Tab>(readTab);
   const [autoNext, setAutoNext] = useState(readAutoNext);
-  const toggleAutoNext = () => setAutoNext((on) => { try { localStorage.setItem(AUTO_NEXT_KEY, on ? "0" : "1"); } catch { /* per-device convenience only */ } return !on; });
+  const toggleAutoNext = () => {
+    const on = !autoNext;
+    try { localStorage.setItem(AUTO_NEXT_KEY, on ? "1" : "0"); } catch { /* per-device convenience only */ }
+    setAutoNext(on);
+    // Turned on at a line's end (or a step's): on at once, as Auto would have.
+    if (on && (phase === "lineEnd" || (phase === "replayEnd" && !reviewing && !learning))) nextLine();
+    else if (on && phase === "sessionDone" && !anyLine && study?.onNext && !study.pauseAfter) nextStudyStep();
+  };
   // On the phone: the board shrunk to give the panel room, while one reads.
   const [roomy, setRoomy] = useState(false);
   const board = useRef<HTMLDivElement>(null);
@@ -438,7 +448,7 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
   // practised): to the lines after, then on with the drill — or the step
   // after, from a step come back to.
   const canNext = phase !== "loading" && (study
-    ? cursor !== null && (cursor + 1 < lines.length || !!study.onNextStep || phase !== "sessionDone")
+    ? (cursor !== null && (cursor + 1 < lines.length || !!study.onNextStep || phase !== "sessionDone")) || (phase === "sessionDone" && !!study.onNext)
     : (cursor !== null && cursor + 1 < lines.length) || phase !== "sessionDone");
 
   /** The line before this one — the drill's line in progress kept, to come
@@ -460,6 +470,8 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
     if (cursor !== null && cursor + 1 < lines.length) { openLine(lines, cursor + 1); return; }
     // After the last line of a step come back to: the step after.
     if (study?.onNextStep) { study.onLines?.(lines); study.onNextStep(reviewing); return; }
+    // The step done: on to the study's next.
+    if (phase === "sessionDone" && study?.onNext) { nextStudyStep(); return; }
     if (cursor === null && path.length && phase !== "sessionDone") keepLine();
     startLine(cards, anyLine);
   };
@@ -653,7 +665,7 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
 
   // A study step done: with Auto on, on to the next by itself.
   useEffect(() => {
-    if (phase !== "sessionDone" || anyLine || !autoNext || !study?.onNext) return;
+    if (phase !== "sessionDone" || anyLine || !autoNext || !study?.onNext || study.pauseAfter) return;
     const t = window.setTimeout(nextStudyStep, 1100);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1095,6 +1107,9 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
             )}
             {phase !== "show" && note && (
               <div className={`text-body-sm ${note.tone === "bad" ? "text-on-surface" : note.tone === "good" ? "text-success" : "text-on-surface-variant"}`}>{note.text}</div>
+            )}
+            {phase === "sessionDone" && !anyLine && study?.pauseAfter && (
+              <div className="text-body-sm text-on-surface">The moves due are done. Look back over the lines with ‹ Previous, or go on to the new moves.</div>
             )}
             {phase === "sessionDone" && !anyLine && (
               <div className="text-body-sm">
