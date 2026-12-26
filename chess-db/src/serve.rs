@@ -1745,6 +1745,42 @@ async fn drill_settings_put_handler(State(state): State<AppState>, Json(b): Json
     state.writer.run(move |conn| crate::drill::set_settings(conn, b).map(Json).map_err(|e| (StatusCode::BAD_REQUEST, format!("{e:#}")))).await
 }
 
+// ── The trainer's review reminder (push.rs) ──────────────────────────────────
+
+/// The server's push key (VAPID): the phone subscribes with it.
+async fn push_key_handler(State(state): State<AppState>) -> ApiResult<serde_json::Value> {
+    let v = crate::push::Vapid::load_or_create(&state.db_path).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?;
+    Ok(Json(serde_json::json!({ "key": v.public(), "threshold": crate::push::DEFAULT_THRESHOLD })))
+}
+
+async fn push_subscribe_handler(State(state): State<AppState>, Json(b): Json<crate::push::Subscribe>) -> ApiResult<serde_json::Value> {
+    state.writer.run(move |conn| crate::push::subscribe(conn, &b).map(|_| Json(serde_json::json!({ "ok": true }))).map_err(|e| (StatusCode::BAD_REQUEST, format!("{e:#}")))).await
+}
+
+#[derive(Deserialize)]
+struct PushEndpoint {
+    endpoint: String,
+}
+
+async fn push_unsubscribe_handler(State(state): State<AppState>, Json(b): Json<PushEndpoint>) -> ApiResult<serde_json::Value> {
+    state.writer.run(move |conn| crate::push::unsubscribe(conn, &b.endpoint).map(|_| Json(serde_json::json!({ "ok": true }))).map_err(db_err)).await
+}
+
+#[derive(Deserialize)]
+struct PushWatchBody {
+    endpoint: String,
+    books: Vec<crate::push::WatchBook>,
+}
+
+async fn push_watch_handler(State(state): State<AppState>, Json(b): Json<PushWatchBody>) -> ApiResult<serde_json::Value> {
+    state.writer.run(move |conn| crate::push::watch(conn, &b.endpoint, b.books).map(|_| Json(serde_json::json!({ "ok": true }))).map_err(|e| (StatusCode::NOT_FOUND, format!("{e:#}")))).await
+}
+
+/// A test notification to the phone, now.
+async fn push_test_handler(State(state): State<AppState>, Json(b): Json<PushEndpoint>) -> ApiResult<serde_json::Value> {
+    crate::push::test(&state, b.endpoint).await.map(|_| Json(serde_json::json!({ "ok": true }))).map_err(|e| (StatusCode::BAD_GATEWAY, format!("{e:#}")))
+}
+
 /// Where one's active books (or chapters) disagree on one's move.
 async fn drill_conflicts_handler(State(state): State<AppState>) -> ApiResult<Vec<crate::drill::Conflict>> {
     state.reads.run(|conn| crate::drill::conflicts(conn).map(Json).map_err(db_err)).await
@@ -3323,6 +3359,7 @@ pub async fn run(
     lc0.set_store(crate::engine::EvalStore::new(reads.clone()));
     let state = AppState { reads, writer, jobs, db_path, setup, engine, lc0 };
     spawn_auto_analyse(state.clone());
+    crate::push::spawn(state.clone());
 
     // A leftover sentinel means a prior first-run setup didn't finish cleanly. The
     // unbootable case was already handled by the startup safety-net (which wipes +
@@ -3367,6 +3404,10 @@ pub async fn run(
         .route("/drill/cards",                         get(drill_cards_handler))
         .route("/drill/import",                        post(drill_import_handler))
         .route("/drill/today",                         get(drill_today_handler))
+        .route("/push/key",                            get(push_key_handler))
+        .route("/push/subscription",                   put(push_subscribe_handler).delete(push_unsubscribe_handler))
+        .route("/push/watch",                          put(push_watch_handler))
+        .route("/push/test",                           post(push_test_handler))
         .route("/drill/conflicts",                     get(drill_conflicts_handler))
         .route("/drill/settings",                      get(drill_settings_handler).put(drill_settings_put_handler))
         .route("/sources",                             get(sources_handler))

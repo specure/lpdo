@@ -42,3 +42,23 @@ self.addEventListener("fetch", (e) => {
     return res;
   })));
 });
+
+// The review reminder (push.rs on the server): a book with its moves to
+// review over the threshold. The message comes encrypted through the
+// phone's push service; shown, with the app's badge.
+self.addEventListener("push", (e) => {
+  let m = { title: "LPDO Trainer", body: "", badge: 0, tag: "lpdo-review" };
+  try { m = { ...m, ...e.data.json() }; } catch { /* text, or nothing */ }
+  e.waitUntil(Promise.all([
+    self.registration.showNotification(m.title, { body: m.body, tag: m.tag, icon: "./icon-192.png", badge: "./icon-192.png", data: { url: "./" } }),
+    m.badge > 0 && self.navigator.setAppBadge ? self.navigator.setAppBadge(m.badge).catch(() => {}) : Promise.resolve(),
+  ]));
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => {
+    const c = cs[0];
+    return c ? c.focus() : self.clients.openWindow("./");
+  }));
+});

@@ -412,6 +412,23 @@ every book. The same **☆** beside a book's **Study** makes the book a
 favourite, and **★ Favourites only**, beside White / Both / Black, shows just
 those books.
 
+### The review reminder
+
+**Server → Review reminder → Turn on** (the trainer on the home screen, iOS
+16.4 or later; allow its notifications) has your server tell you when a book
+has **45 or more learnt moves due for review** — new moves do not count. The
+books are those the list shows, by its colour and **★ Favourites only**; the
+moves those on your **Lines**. The server counts them every 15 minutes, and
+one notification lists every book at 45 or over ("Catalan — 52 to review");
+tapping it opens the trainer. The app's icon shows their moves due as its
+badge. A book is told once, and again only after it was studied below 45.
+**Send a test** sends one at once.
+
+The message goes from your server through Apple's push service (Web Push),
+encrypted for the phone — Apple sees that a message went, not what it says.
+The server needs to reach the internet for it; it keeps its own push key
+beside the database (`push-key`).
+
 ## Studying a book
 
 On the computer your progress is kept by the server: every answer, whichever

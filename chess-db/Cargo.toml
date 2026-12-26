@@ -56,6 +56,10 @@ rayon = "1"
 chrono = { version = "0.4", features = ["serde"] }
 # OS randomness for the LAN access token (#247).
 getrandom = "0.4"
+# Web Push (the trainer's review reminder): ECDH, ECDSA (VAPID), HKDF and
+# AES-GCM, as rustls already brings it; base64url for the keys.
+ring = "0.17"
+base64 = "0.22"
 csv = "1"
 dirs = "7"
 regex = "1"

@@ -58,7 +58,7 @@ export function normalizeUrl(raw: string): string {
   return /^https?:\/\//i.test(t) ? t : `https://${t}`;
 }
 
-async function call<T>(link: Link, path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+export async function call<T>(link: Link, path: string, init?: { method?: string; body?: unknown }): Promise<T> {
   const res = await fetch(`${link.url}${path}`, {
     method: init?.method ?? "GET",
     headers: { "x-lpdo-token": link.token, ...(init?.body !== undefined ? { "content-type": "application/json" } : {}) },
