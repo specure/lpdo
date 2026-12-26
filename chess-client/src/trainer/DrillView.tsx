@@ -57,7 +57,10 @@ interface Props {
      *  (again after a miss). A right answer before it is due is practice —
      *  the schedule kept; a miss counts. */
     practice?: boolean;
-    onNext?: (done: { reviewed: number; fresh: number }) => void; nextLabel?: string; outside?: number;
+    /** The Difficult drill's progress before this step: the moves practised,
+     *  right and missed, of `total`; `chapter`: which step of how many. */
+    difficult?: { done: number; right: number; wrong: number; total: number; chapter: { n: number; of: number } };
+    onNext?: (done: { reviewed: number; fresh: number; right: number; wrong: number }) => void; nextLabel?: string; outside?: number;
     /** The round: which, what its steps before this one did, the moves due
      *  it asks and the new ones it takes (Infinity: no limit). */
     round?: { n: number; reviewed: number; fresh: number; reviews: number; news: number; chapter?: { n: number; of: number } };
@@ -610,7 +613,7 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
   }, [phase]);
 
   /** On to the study's next step, with what this one did. */
-  const nextStudyStep = () => study?.onNext?.({ reviewed: reviewed.current.size, fresh: taught.current });
+  const nextStudyStep = () => study?.onNext?.({ reviewed: reviewed.current.size, fresh: taught.current, right: tally.right, wrong: tally.wrong });
 
   // A study step done: with Auto on, on to the next by itself.
   useEffect(() => {
@@ -1287,12 +1290,29 @@ export default function DrillView({ chapter, store, onClose, study, conflicts, o
                     {" · "}{study.round.fresh + taught.current}{Number.isFinite(study.round.news) ? ` of ${study.round.news}` : ""} new
                   </div>
                 )}
+                {study?.difficult && (() => {
+                  const d = study.difficult;
+                  const here = [...studyKeys.current].filter((k) => reviewed.current.has(k)).length;
+                  const still = cards ? [...studyKeys.current].filter((k) => cards[k]?.hard).length : null;
+                  return (<>
+                    <div className="text-on-surface">
+                      Difficult moves: {Math.min(d.total, d.done + reviewed.current.size)} of {d.total} practised
+                      {" · "}<span className="text-success">{d.right + tally.right} right</span>
+                      {" · "}<span className="text-error">{d.wrong + tally.wrong} missed</span>
+                    </div>
+                    <div>
+                      {d.chapter.of > 1 ? `This chapter (${d.chapter.n} of ${d.chapter.of})` : "This chapter"}: {here} of {studyKeys.current.size} practised
+                      {still != null && still < studyKeys.current.size && <> · {studyKeys.current.size - still} cleared</>}
+                    </div>
+                    <div className="text-label-sm">A right answer before a move is due is practice — its schedule kept; a miss counts.</div>
+                  </>);
+                })()}
                 {study?.book && cards && (() => { const b = study.book(cards); return <div>The book: {b.due} due · {b.fresh} new</div>; })()}
-                {counts && <div>{study ? `This chapter${study.round?.chapter ? ` (${study.round.chapter.n} of ${study.round.chapter.of} to review)` : ""}: ` : ""}{counts.total} moves · {counts.fresh} new · {counts.due} due</div>}
+                {counts && !study?.practice && <div>{study ? `This chapter${study.round?.chapter ? ` (${study.round.chapter.n} of ${study.round.chapter.of} to review)` : ""}: ` : ""}{counts.total} moves · {counts.fresh} new · {counts.due} due</div>}
                 {study?.outside != null && outsideNote(study.outside, coverage, cut) && (
                   <div className="text-tertiary">{outsideNote(study.outside, coverage, cut)}</div>
                 )}
-                {perDay > 0 && <div>New today: {today.met} of {budget}</div>}
+                {perDay > 0 && !study?.practice && <div>New today: {today.met} of {budget}</div>}
                 <div>This session: <span className="text-success">{tally.right} right</span> · <span className="text-error">{tally.wrong} missed</span>{tally.fresh > 0 && <> · {tally.fresh} new</>}</div>
               </div>
             </>)}

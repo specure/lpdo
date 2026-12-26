@@ -56,7 +56,7 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
   const [steps, setSteps] = useState<Step[] | null>(null);
   const [at, setAt] = useState(0);
   const [pkg, setPkg] = useState<LpdoChapter | null>(null);
-  const [done, setDone] = useState(0);
+  const [done, setDone] = useState({ done: 0, right: 0, wrong: 0 });
   const [error, setError] = useState<string | null>(null);
   // The study log: a session per book, as a drill of its "Difficult moves".
   const logs = useRef(new Map<string, LogSession>());
@@ -114,7 +114,8 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
           practice: true,
           keys: step.keys,
           label: `Difficult moves${steps!.length > 1 ? ` · ${at + 1} of ${steps!.length}` : ""}`,
-          onNext: (d) => { setDone((n) => n + d.reviewed); void next(at + 1); },
+          onNext: (d) => { setDone((n) => ({ done: n.done + d.reviewed, right: n.right + d.right, wrong: n.wrong + d.wrong })); void next(at + 1); },
+          difficult: { ...done, total, chapter: { n: at + 1, of: steps!.length } },
           nextLabel: at + 1 < steps!.length ? "Next ›" : "Finish",
         }} />
     );
@@ -131,7 +132,7 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
         ) : (
           <div className="flex flex-col items-center gap-2 max-w-md">
             <span className="text-title-md text-on-surface">Difficult moves done</span>
-            <span>{done} of {total} practised</span>
+            <span>{done.done} of {total} practised · {done.right} right · {done.wrong} missed</span>
           </div>
         )}
       <button onClick={onClose} className="h-8 px-3 rounded-full text-label-md text-primary hover:bg-primary/8">
