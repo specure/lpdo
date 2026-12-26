@@ -180,7 +180,7 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
   const step = steps[at];
   if (view === "step" && step?.difficult && hardItems.length) {
     return (
-      <DifficultRun key={`${round}-${at}`} items={hardItems} label={`Study · round ${round}`} store={store} conflicts={conflicts} log={log} onClose={onClose}
+      <DifficultRun key={`${round}-${at}`} items={hardItems} label={`Study · round ${round}`} store={store} conflicts={conflicts} log={log} onClose={onClose} onEvaluate={onEvaluate}
         onDone={(r) => {
           setHardTally(r);
           hardDone.current = true;

@@ -78,7 +78,7 @@ type Phase = "look" | "replay" | "ask" | "missed" | "right" | "results" | "again
 /** What the step came to: moves cleared, and those left in the backlog. */
 export interface DifficultResult { cleared: number; missed: number }
 
-export default function DifficultRun({ items, label, store, conflicts, log, onDone, onClose }: {
+export default function DifficultRun({ items, label, store, conflicts, log, onDone, onClose, onEvaluate }: {
   /** The round's difficult moves (`difficultItems`), at least one. */
   items: Item[];
   /** The header's title: "Study · round 2". */
@@ -90,6 +90,9 @@ export default function DifficultRun({ items, label, store, conflicts, log, onDo
   /** On with the round. */
   onDone: (r: DifficultResult) => void;
   onClose: () => void;
+  /** The position after `node` (`fen`) evaluated by the server's Stockfish:
+   *  put on the node, its chapter kept (see DrillView). Absent: no server. */
+  onEvaluate?: (chapter: LpdoChapter, node: PNode, fen: string) => Promise<void>;
 }) {
   const [playedBy, setPlayedBy] = useState<Played>({});
   const [phase, setPhase] = useState<Phase>("look");
@@ -321,6 +324,25 @@ export default function DifficultRun({ items, label, store, conflicts, log, onDo
   }, [item, phase, playedBy, exploring, ply, line]);
 
   const pill = "h-8 px-3 rounded-full text-label-md";
+  // The position on the board asked of the server's Stockfish: under way
+  // (its node), what went wrong.
+  const [evaluating, setEvaluating] = useState<PNode | null>(null);
+  const [, setEvaluated] = useState(0);
+  const [evalError, setEvalError] = useState<string | null>(null);
+  useEffect(() => setEvalError(null), [fen]);
+  const evaluate = async (chapter: LpdoChapter, node: PNode, at: string) => {
+    if (!onEvaluate || evaluating) return;
+    setEvaluating(node);
+    setEvalError(null);
+    try {
+      await onEvaluate(chapter, node, at);
+      setEvaluated((n) => n + 1);
+    } catch (e) {
+      setEvalError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setEvaluating(null);
+    }
+  };
   const done = phase === "results";
   const shown = item;
   const status = phase === "look" ? "Look — play the green arrow's move"
@@ -365,9 +387,23 @@ export default function DifficultRun({ items, label, store, conflicts, log, onDo
             ? <div className="text-body-sm whitespace-pre-wrap">{comment}</div>
             : <div className="text-label-sm text-on-surface-variant">No comment on this move.</div>)}
           {tab === "engine" && (<>
-            {stats?.eval
+            {/* The position on the board: Stockfish's, kept; else the database's stored one; or the server asked. */}
+            {before?.engine
+              ? <div className="text-body-sm">Position evaluation: <span className="font-semibold tabular-nums">{fmtEval(before.engine.eval)}</span><span className="text-on-surface-variant"> · {before.engine.name}, depth {before.engine.depth}</span></div>
+              : stats?.eval
               ? <div className="text-body-sm">Position evaluation: <span className="font-semibold tabular-nums">{fmtEval(stats.eval)}</span><span className="text-on-surface-variant"> · a stored evaluation</span></div>
               : <div className="text-label-sm text-on-surface-variant">No engine evaluation of this position.</div>}
+            {!before?.engine && before && onEvaluate && (
+              <div className="flex items-center gap-2 flex-wrap">
+                <button onClick={() => { if (!moving.current) void evaluate(it.drill.chapter, before, fen); }} disabled={!!evaluating}
+                  title="Stockfish on the server, to the depth the ends of the lines are analysed at; kept there and on this phone"
+                  className="h-8 px-3 rounded-full text-label-md border border-outline/60 text-primary hover:bg-primary/8 disabled:opacity-50">
+                  {evaluating === before ? "Evaluating on the server…" : "Evaluate on the server"}
+                </button>
+                {evaluating === before && <span className="text-label-sm text-on-surface-variant">up to a minute or two</span>}
+              </div>
+            )}
+            {evalError && <div className="text-label-sm text-error">{evalError}</div>}
             {after && (
               <div className="text-body-sm">After {no}{it.node.san}: <span className="font-semibold tabular-nums">{fmtEval(after)}</span>
                 {it.node.engine && <span className="text-on-surface-variant"> · {it.node.engine.name}, depth {it.node.engine.depth}</span>}</div>
