@@ -299,7 +299,11 @@ to the test** goes straight on). The look step has the drill's tabs —
 is played and how it scores, the book's other moves, your games) and
 **Session** (the batches); the test hides them. **Test**: the same moves in a shuffled
 order, each line played from the start up to it; a miss shows the move and
-asks it again at the end of the batch. Then the next batch. A batch
+asks it again at the end of the batch. After it, **Review this batch**
+goes through its moves again in the order they were tested — with the tabs,
+‹ and › to step, each marked right or missed at the first answer — and
+**Test again** asks them once more (a miss counts, as in the first test);
+or on to the next batch. A batch
 completed is kept as practised today, on the device: started again the same
 day, the drill goes on with the moves not practised yet (and, all done,
 offers **Practise again**). It is practice:

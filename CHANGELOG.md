@@ -16,7 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   practises them in batches of 10: look at each (the book's move as a green
   arrow, the one you keep playing as a red one), then a shuffled test, each
   in its line — practice, a right answer keeping the schedule, a miss
-  counting. Batches completed are skipped when started again the same day. At a miss the move you played is kept:
+  counting. After a batch: review its moves again (with the tabs) and test
+  it again, or go on. Batches completed are skipped when started again the
+  same day. At a miss the move you played is kept:
   the trainer says how often you played it there. The phone's Log counts
   them.
 - **Phone trainer: review reminder** — in **Server**, **Review reminder**

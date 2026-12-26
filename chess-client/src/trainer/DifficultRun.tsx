@@ -11,7 +11,11 @@
 //
 // Practice only: nothing here moves a move on — a right answer keeps its
 // schedule, due or not; a first miss counts (back to its ladder's start),
-// with the move played. The schedule moves on in the Study. A batch
+// with the move played. The schedule moves on in the Study.
+//
+// 3. Review (optional, after a batch) — the batch's moves again, in the
+//    order they were tested, as in the look step, stepped with ‹ and ›;
+//    nothing asked. Then the batch's test again, or the next batch. A batch
 // completed is kept as practised today (on this device): the drill started
 // again the same day goes on with the moves not practised yet. Optional,
 // beside the Study. Each book's practice goes in the study log as a drill
@@ -74,7 +78,7 @@ const TABS: { id: Tab; label: string }[] = [
 const TAB_KEY = "lpdoDifficultTab";
 const readTab = (): Tab => { try { const v = localStorage.getItem(TAB_KEY); return TABS.some((t) => t.id === v) ? (v as Tab) : "moves"; } catch { return "moves"; } };
 
-type Phase = "loading" | "empty" | "allDone" | "look" | "replay" | "ask" | "missed" | "right" | "batchDone" | "done";
+type Phase = "loading" | "empty" | "allDone" | "look" | "replay" | "ask" | "missed" | "right" | "batchDone" | "done" | "again";
 
 export default function DifficultRun({ title, books, load, store, conflicts, onClose }: {
   /** What is drilled: a book's name, or "" for the books shown. */
@@ -152,7 +156,23 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
 
   const batches = Math.ceil(items.length / BATCH);
   const inBatch = (b: number, its = items) => its.slice(b * BATCH, (b + 1) * BATCH);
-  const item: Item | undefined = phase === "look" ? items[batch * BATCH + lookAt] : items[queue[qAt]];
+  // The batch reviewed after its test: its moves in the order tested (each
+  // once), which one, and the results screen to go back to.
+  const [again, setAgain] = useState<{ at: number; back: "batchDone" | "done" } | null>(null);
+  const testOrder = [...new Set(queue)];
+  const item: Item | undefined = phase === "look" ? items[batch * BATCH + lookAt]
+    : phase === "again" ? items[testOrder[again?.at ?? 0]]
+    : items[queue[qAt]];
+
+  /** The review's move `at` (of the order tested) on the board. */
+  function showAgain(at: number, back: "batchDone" | "done") {
+    const it = items[testOrder[at]];
+    setAgain({ at, back });
+    setFen(it.fen);
+    setLastMove(it.path.length ? sq(it.path[it.path.length - 1].uci) : null);
+    setNote(null);
+    setPhase("again");
+  }
 
   /** A batch's look step, from its first move. */
   function startLook(b: number, its = items) {
@@ -167,10 +187,13 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
     setPhase("look");
   }
 
-  /** The batch's test: its moves shuffled. */
+  /** The batch's test: its moves shuffled — also again, after its results
+   *  (a miss counting as in the first test). */
   function startTest() {
     const q = shuffled(inBatch(batch).map((_, i) => batch * BATCH + i));
     setQueue(q);
+    setFirst(new Map());
+    setAgain(null);
     setNote(null);
     replayTo(q, 0);
   }
@@ -289,8 +312,8 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
   const arrows = useMemo(() => {
     if (!item) return [];
     const out: { from: string; to: string; color: string }[] = [];
-    if (phase === "look" || phase === "missed") out.push({ ...sq(item.node.uci), color: HINT_COLOR });
-    if (phase === "look") {
+    if (phase === "look" || phase === "missed" || phase === "again") out.push({ ...sq(item.node.uci), color: HINT_COLOR });
+    if (phase === "look" || phase === "again") {
       const u = usualMiss(playedBy[item.key]);
       const uci = u ? uciOf(item.fen, u.san) : null;
       if (uci && !same(uci, item.node.uci)) out.push({ ...sq(uci), color: MISS_COLOR });
@@ -336,6 +359,7 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
     : phase === "replay" ? "The line…"
     : phase === "ask" ? "Your move"
     : phase === "missed" ? "Play the book move"
+    : phase === "again" ? "Review"
     : "Right";
   const comment = shown && [shown.node.pre, shown.node.comment].filter(Boolean).join(" ");
   // The look step's tabs (hidden in the test, which asks from memory).
@@ -410,7 +434,7 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
           </>)}
           {tab === "session" && (
             <div className="text-body-sm text-on-surface-variant space-y-1">
-              <div className="text-on-surface">Batch {batch + 1} of {batches} · look {lookAt + 1} of {inBatch(batch).length}</div>
+              <div className="text-on-surface">Batch {batch + 1} of {batches} · {phase === "again" ? `review ${(again?.at ?? 0) + 1} of ${testOrder.length}` : `look ${lookAt + 1} of ${inBatch(batch).length}`}</div>
               <div>This batch: {[...first.values()].filter(Boolean).length} right · {[...first.values()].filter((r) => !r).length} missed at the first answer</div>
               <div>All batches: <span className="text-success">{total.right} right</span> · <span className="text-error">{total.wrong} missed</span>, of {items.length} difficult moves{earlier ? ` (${earlier} practised earlier today)` : ""}</div>
               <div className="text-label-sm">Look at each move of the batch; then they are asked in a shuffled order, each in its line. Practice: a right answer keeps a move's schedule; a first miss counts.</div>
@@ -432,7 +456,9 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
           <div className="text-body-md truncate short:text-label-md">Difficult moves{title ? ` · ${title}` : ""}</div>
           <div className="text-label-sm text-on-surface-variant truncate">
             Batch {batch + 1} of {batches}{earlier ? ` (${earlier} practised earlier today)` : ""}
-            {phase === "look" ? ` · look ${lookAt + 1} of ${inBatch(batch).length}` : !done ? ` · test ${Math.min(qAt + 1, queue.length)} of ${queue.length}` : ""}
+            {phase === "look" ? ` · look ${lookAt + 1} of ${inBatch(batch).length}`
+              : phase === "again" ? ` · review ${(again?.at ?? 0) + 1} of ${testOrder.length}`
+              : !done ? ` · test ${Math.min(qAt + 1, queue.length)} of ${queue.length}` : ""}
             {shown ? ` · ${shown.drill.chapter.name}${title ? "" : ` (${shown.book})`}` : ""}
           </div>
         </div>
@@ -459,6 +485,15 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
               {batches > 1 && <div className="text-on-surface-variant">So far: {total.right} right · {total.wrong} missed, of {items.length} difficult moves</div>}
               <div className="text-label-sm text-on-surface-variant">Practice: a right answer keeps a move's schedule; a first miss counts. The Study moves them on.</div>
               <div className="flex gap-2 flex-wrap">
+                <button onClick={() => showAgain(0, phase as "batchDone" | "done")}
+                  title="The batch's moves again, in the order they were tested: each position with the book's move, its tabs; nothing asked"
+                  className={`${pill} border border-outline/60 text-primary hover:bg-primary/8`}>
+                  Review this batch
+                </button>
+                <button onClick={startTest} title="The batch's moves asked again, shuffled; a miss counts"
+                  className={`${pill} border border-outline/60 text-primary hover:bg-primary/8`}>
+                  Test again
+                </button>
                 {phase === "batchDone" && (
                   <button onClick={() => startLook(batch + 1)} className={`${pill} bg-primary text-on-primary hover:brightness-110`}>
                     Next batch ({inBatch(batch + 1).length})
@@ -468,6 +503,33 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
               </div>
             </>) : shown && (<>
               <div className={`text-title-sm ${phase === "missed" ? "text-error" : phase === "right" ? "text-success" : ""}`}>{status}</div>
+              {phase === "again" && again && (() => {
+                const r = first.get(testOrder[again.at]);
+                return (<>
+                  <div>The book plays <b>{shown.node.san}</b> here.
+                    {r === true && <span className="text-success"> Right at the first answer.</span>}
+                    {r === false && <span className="text-error"> Missed at the first answer.</span>}
+                  </div>
+                  {habit(shown) && <div className="text-tertiary">{habit(shown)}</div>}
+                  {othersText && <div className="text-on-surface-variant">Your other books here: {othersText}. Asked: this chapter's move.</div>}
+                  <div className="flex gap-2 items-center">
+                    <button onClick={() => showAgain(again.at - 1, again.back)} disabled={again.at === 0}
+                      className={`${pill} text-primary hover:bg-primary/8 disabled:opacity-40`} aria-label="The move before">‹ Previous</button>
+                    <button onClick={() => showAgain(again.at + 1, again.back)} disabled={again.at + 1 >= testOrder.length}
+                      className={`${pill} text-primary hover:bg-primary/8 disabled:opacity-40`} aria-label="The next move">Next ›</button>
+                  </div>
+                  <div className="flex gap-2 flex-wrap">
+                    <button onClick={startTest} className={`${pill} border border-outline/60 text-primary hover:bg-primary/8`}>Test again</button>
+                    {again.back === "batchDone" && (
+                      <button onClick={() => { setAgain(null); startLook(batch + 1); }} className={`${pill} bg-primary text-on-primary hover:brightness-110`}>
+                        Next batch ({inBatch(batch + 1).length})
+                      </button>
+                    )}
+                    <button onClick={() => { setAgain(null); setPhase(again.back); }}
+                      className={`${pill} text-primary hover:bg-primary/8`}>Back to the results</button>
+                  </div>
+                </>);
+              })()}
               {phase === "look" && (<>
                 <div>The book plays <b>{shown.node.san}</b> here.{shown.due ? " Due today." : ""}</div>
                 {habit(shown) && <div className="text-tertiary">{habit(shown)}</div>}
@@ -477,8 +539,8 @@ export default function DifficultRun({ title, books, load, store, conflicts, onC
                 </div>
               </>)}
               {note && <div className={note.tone === "good" ? "text-success" : note.tone === "bad" ? "text-on-surface" : "text-on-surface-variant"}>{note.text}</div>}
-              {/* The tabs in the look step only: the test asks from memory. */}
-              {phase === "look" && tabs(shown)}
+              {/* The tabs in the look and review steps; the test asks from memory. */}
+              {(phase === "look" || phase === "again") && tabs(shown)}
             </>)}
           </div>
         </div>
