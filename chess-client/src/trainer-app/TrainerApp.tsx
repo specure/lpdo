@@ -586,7 +586,7 @@ export default function TrainerApp() {
                       const d = studiedToday(book, color);
                       return d.rounds + d.reviewed + d.fresh > 0 ? (
                         <div className="text-label-sm text-on-surface-variant truncate">
-                          Studied today: {d.rounds ? `${d.rounds} ${d.rounds === 1 ? "round" : "rounds"}` : "a round begun"}
+                          Studied today: {d.rounds ? `${d.rounds} ${d.rounds === 1 ? "round" : "rounds"}` : "round in progress"}
                         </div>
                       ) : null;
                     })()}
