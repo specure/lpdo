@@ -438,7 +438,7 @@ export default function DifficultRun({ items, label, store, conflicts, log, onDo
           </>)}
           {tab === "session" && (
             <div className="text-body-sm text-on-surface-variant space-y-1">
-              <div className="text-on-surface">{label} · difficult moves · {phase === "again" ? `review ${againAt + 1} of ${testOrder.length}` : `look ${lookAt + 1} of ${items.length}`}</div>
+              <div className="text-on-surface">{label} · difficult moves · {phase === "again" ? `review ${againAt + 1} of ${testOrder.length}` : `revisiting ${lookAt + 1} of ${items.length}`}</div>
               {first.size > 0 && <div><span className="text-success">{cleared} cleared</span> · <span className="text-error">{missed} missed</span> at the first answer</div>}
               <div className="text-label-sm">The book's moves missed three times after learning, the longest waiting first. Look at each; then they are asked in a shuffled order, each in its line. Right at the first answer: out of the difficult moves, asked again tomorrow. A miss: it stays, to be looked at again next round. Then the moves due, then new ones.</div>
             </div>
@@ -489,7 +489,7 @@ export default function DifficultRun({ items, label, store, conflicts, log, onDo
             </>) : shown && (<>
               {/* Where the step stands: which move, of how many. */}
               <div className="text-label-md text-on-surface-variant tabular-nums">
-                {phase === "look" ? `Look ${lookAt + 1} of ${items.length}`
+                {phase === "look" ? `Revisiting difficult moves ${lookAt + 1} of ${items.length}`
                   : phase === "again" ? `Review ${againAt + 1} of ${testOrder.length}`
                   : `Test ${Math.min(qAt + 1, queue.length)} of ${queue.length}`}
                 {first.size > 0 && <> · <span className="text-success">{cleared} cleared</span> · <span className="text-error">{missed} missed</span></>}
