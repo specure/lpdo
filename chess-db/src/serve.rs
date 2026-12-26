@@ -1745,6 +1745,26 @@ async fn drill_settings_put_handler(State(state): State<AppState>, Json(b): Json
     state.writer.run(move |conn| crate::drill::set_settings(conn, b).map(Json).map_err(|e| (StatusCode::BAD_REQUEST, format!("{e:#}")))).await
 }
 
+#[derive(Deserialize)]
+struct DrillLogQuery {
+    /// The first day wanted (YYYY-MM-DD); all without it.
+    since: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct DrillLogBody {
+    entries: Vec<serde_json::Value>,
+}
+
+/// The study log's sessions, kept for good (study_log.rs).
+async fn drill_log_handler(State(state): State<AppState>, Query(q): Query<DrillLogQuery>) -> ApiResult<Vec<serde_json::Value>> {
+    state.reads.run(move |conn| crate::study_log::since(conn, q.since.as_deref()).map(Json).map_err(db_err)).await
+}
+
+async fn drill_log_put_handler(State(state): State<AppState>, Json(b): Json<DrillLogBody>) -> ApiResult<crate::study_log::Saved> {
+    state.writer.run(move |conn| crate::study_log::put(conn, &b.entries).map(Json).map_err(|e| (StatusCode::BAD_REQUEST, format!("{e:#}")))).await
+}
+
 /// Where one's active books (or chapters) disagree on one's move.
 async fn drill_conflicts_handler(State(state): State<AppState>) -> ApiResult<Vec<crate::drill::Conflict>> {
     state.reads.run(|conn| crate::drill::conflicts(conn).map(Json).map_err(db_err)).await
@@ -3367,6 +3387,7 @@ pub async fn run(
         .route("/drill/cards",                         get(drill_cards_handler))
         .route("/drill/import",                        post(drill_import_handler))
         .route("/drill/today",                         get(drill_today_handler))
+        .route("/drill/log",                           get(drill_log_handler).post(drill_log_put_handler))
         .route("/drill/conflicts",                     get(drill_conflicts_handler))
         .route("/drill/settings",                      get(drill_settings_handler).put(drill_settings_put_handler))
         .route("/sources",                             get(sources_handler))

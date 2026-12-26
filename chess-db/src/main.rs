@@ -32,6 +32,7 @@ mod search;
 mod sources;
 mod serve;
 mod study;
+mod study_log;
 mod service;
 mod twic;
 
