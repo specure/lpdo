@@ -192,6 +192,10 @@ export function Tree({ nodes, path, inSession, onLine, at, pick, depth = 0 }: {
 }
 
 /** The replay's steps, drawn: as characters iOS shows them as emoji. */
+/** Learning: how long ▶ stays (disabled) at the stretch's end before it
+ *  becomes Test. */
+const TEST_DELAY_MS = 2000;
+
 export const STEP_ICONS = {
   first: "M6 5h2v14H6zM19 5v14L9 12z",
   back: "M17 5v14L6 12z",
@@ -495,6 +499,17 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
       testAgain(moves, over ? 0 : path.length);
     }
   };
+
+  // Learning, at the stretch's end: ▶ turns into Test only after a moment,
+  // so taps stepping through do not run on into the test by mistake.
+  const atStretchEnd = !!learning && reviewing && !!replaying && path.length >= replaying.length;
+  const [testReady, setTestReady] = useState(false);
+  useEffect(() => {
+    setTestReady(false);
+    if (!atStretchEnd) return;
+    const t = window.setTimeout(() => setTestReady(true), TEST_DELAY_MS);
+    return () => window.clearTimeout(t);
+  }, [atStretchEnd, replaying]);
 
   /** A step through the line reviewed, to the ply `to` (clamped). */
   const step = (to: number) => {
@@ -1080,7 +1095,7 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
                 {([["first", learning?.start ?? 0, learning ? "To the stretch's start (Home)" : "To the start (Home)"], ["back", path.length - 1, "A move back (←)"], ["on", path.length + 1, "A move on (→)"], ["last", replaying.length, "To the end (End)"]] as const).map(([icon, to, title], i) => {
                   const off = i < 2 ? path.length <= (learning?.start ?? 0) : path.length >= replaying.length;
                   // Learning, at the stretch's end: the step on is the test.
-                  if (icon === "on" && learning && off) return (
+                  if (icon === "on" && learning && off && testReady) return (
                     <button key={icon} onClick={testIt} title="Test the line: replayed from its start, your moves asked"
                       className="h-9 flex-1 inline-flex items-center justify-center rounded-md bg-primary text-on-primary text-label-lg">
                       Test

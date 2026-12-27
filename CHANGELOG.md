@@ -87,7 +87,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the Moves tab, which marks the opponent's replies by the database (3% or
   more) *left out* (in the book, not in your lines) or *not in book* (a
   gap); the status says "Learning new moves (4 of 15 learnt)" — then
-  **Test** (also in place of ▶ at the stretch's end) replays the line
+  **Test** (also in place of ▶, a moment after the stretch's end) replays the line
   from its first move and asks your moves in the stretch. Stretches go by the games of their first position;
   a round takes them whole. In any line, **Learn this stretch again** does
   the same for a stretch gone hazy (a miss counts; the walk-through alone
