@@ -115,8 +115,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   chapters (never a move before a new move of yours on the way to it; a
   chapter's own drill teaches its new moves in the same order). After a round: enough
   for today, or **Another round**. The book's line shows its moves
-  difficult, due and new, and **Study** is there only when there is
-  something to study; in a study the Session tab shows the round's
+  difficult, due and new; **Study** is in the open book (on the phone) and
+  only when there is something to study; in a study the Session tab shows the round's
   progress and the book's totals. A book shows its moves in all, each once (on
   the phone under its name, on the computer beside Study). **Lines**, **Cut rare ends** and **New a day** are
   also set above the books and chapters (on the phone) and above a book's

@@ -348,7 +348,7 @@ export default function TrainerApp() {
         return b ? { title: b.book, color: b.color, chapters: b.chapters } : null;
       })();
   const chip = "h-8 px-3 rounded-full text-label-md";
-  /** The book's Study button — only where there is something to study:
+  /** The open book's Study button — only where there is something to study:
    *  difficult moves, moves due or new ones (the figures are on its line). */
   const studyButton = (book: string, color: string) => {
     const r = studies.get(bookKey(book, color));
@@ -591,7 +591,6 @@ export default function TrainerApp() {
                       ) : null;
                     })()}
                   </button>
-                  {studyButton(book, color)}
                   {(() => {
                     const k = bookKey(book, color);
                     const fav = favouriteBooks.has(k);
