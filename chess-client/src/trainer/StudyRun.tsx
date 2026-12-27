@@ -11,8 +11,8 @@
 // and a round left part-way taken up again with what it still owes.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { LpdoChapter, PNode, Side } from "./format";
-import { bookDay, roundDone, startSession, studiedToday } from "./studyLog";
+import type { LpdoChapter, PNode } from "./format";
+import { bookDay, roundDone, startSession, studiedToday, type StudyColor } from "./studyLog";
 import DrillView, { type LineRec, type OtherMove } from "./DrillView";
 import DifficultRun, { difficultItems, type Item } from "./DifficultRun";
 import { outsideNote, planRound, type StudyStep } from "./bookReview";
@@ -27,9 +27,10 @@ export interface StudyChapter { id: number; name: string; due: number; fresh: nu
 export const REVIEWS_PER_NEW = 3;
 
 export default function StudyRun({ book, color, chapters, load, store, conflicts, onClose, onPromote, onEvaluate, outside }: {
-  /** The book: its name and colour, for the study log. */
+  /** The book: its name and colour, for the study log — or, with colour
+   *  "both", the books shown studied at once (`chapters`: theirs, in order). */
   book: string;
-  color: Side;
+  color: StudyColor;
   chapters: StudyChapter[];
   /** A chapter, as a practice package. */
   load: (chapterId: number) => Promise<LpdoChapter>;
@@ -131,7 +132,7 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
         const s = ss[j];
         if (s.learn && t.fresh >= newQuota) break;
         if (s.difficult) {
-          const its = difficultItems(pkgsRef.current, s.difficult, book, color, drillCoverage(), drillCut());
+          const its = difficultItems(pkgsRef.current, s.difficult, drillCoverage(), drillCut());
           if (!its.length) continue;
           if (gone.current) return;
           setHardItems(its);
@@ -276,7 +277,7 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
         : (
           <div className="flex flex-col items-center gap-2 max-w-md">
             {nothing ? (
-              <span className="text-title-md text-on-surface">Nothing to study in this book today.</span>
+              <span className="text-title-md text-on-surface">Nothing to study in {color === "both" ? "these books" : "this book"} today.</span>
             ) : (<>
               <span className="text-title-md text-on-surface">Round {round} done</span>
               <span>{hardDone.current ? `${hardTally.cleared + hardTally.missed} difficult (${hardTally.cleared} cleared) · ` : ""}{tally.reviewed} reviewed · {tally.fresh} new</span>
@@ -284,7 +285,7 @@ export default function StudyRun({ book, color, chapters, load, store, conflicts
                 const d = studiedToday(book, color);
                 return d.rounds > 1 ? <span className="text-body-sm">Today: {d.rounds} rounds · {d.reviewed} reviewed · {d.fresh} new</span> : null;
               })()}
-              <span>{next?.length ? "Enough for today — or another round?" : "Nothing more to study in this book today."}</span>
+              <span>{next?.length ? "Enough for today — or another round?" : `Nothing more to study in ${color === "both" ? "these books" : "this book"} today.`}</span>
             </>)}
             {note && <span className="text-body-sm">{note}</span>}
           </div>

@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Phone trainer: Study all** — at the top of the book list, studies every
+  book shown (its colour, ★ Favourites only) at once, round by round as a
+  book's Study: up to 10 difficult moves, 45 moves due and 15 new ones, from
+  whichever book they are in, each move once. The board turns for each
+  chapter's colour. In the Log as "All books shown".
 - **Difficult moves** — a move missed three times after learning it goes
   into the book's backlog of difficult moves, worked out from all your
   answers (so it starts with your history). Each round of a book's **Study**

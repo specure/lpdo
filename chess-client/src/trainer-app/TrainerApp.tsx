@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasComments, validate, type LpdoChapter, type PNode, type Side } from "../trainer/format";
 import StudyLogView from "../trainer/StudyLogView";
-import { startSession, studiedToday } from "../trainer/studyLog";
+import { startSession, studiedToday, type StudyColor } from "../trainer/studyLog";
 import { promoteInPackage } from "../trainer/promote";
 import { bookReview, chapterReview, type ChapterReview } from "../trainer/bookReview";
 import { buildDrill, cardCounts, drillCoverage, drillCut, type Card } from "../trainer/drill";
@@ -55,6 +55,8 @@ function byBook(chapters: LpdoChapter[]) {
 
 const bookKey = (book: string, color: string) => `${book}\u0000${color}`;
 const FAVOURITES = "\u0000favourites";
+/** Study all's name in the study log: the books shown, at once. */
+const ALL_BOOKS = "All books shown";
 const asColor = (color: string) => (color === "white" ? "White" : "Black");
 
 /** On an iPhone, not opened from the home screen: its storage may be cleared. */
@@ -70,7 +72,7 @@ export default function TrainerApp() {
   const drillLog = useMemo(() => drilling && startSession({ kind: "drill", book: drilling.book.name, color: drilling.book.color, chapter: drilling.name, chapterId: drilling.chapter.id }), [drilling]);
   const [logOpen, setLogOpen] = useState(false);
   // The daily review of a book: its steps.
-  const [studying, setStudying] = useState<{ book: string; color: Side; chapters: StudyChapter[]; outside: number } | null>(null);
+  const [studying, setStudying] = useState<{ book: string; color: StudyColor; chapters: StudyChapter[]; outside: number } | null>(null);
   // The server: linked or not, the last sync, a sync going on (its step).
   const [link, setLink] = useState<Link | null>(null);
   const [syncState, setSyncState] = useState<SyncState | null>(null);
@@ -547,6 +549,34 @@ export default function TrainerApp() {
             </div>
           )}
           <ul className="divide-y divide-outline/30">
+            {/* Study all: the books shown at once — their difficult moves,
+                moves due and new ones, round by round, each move once. */}
+            {books.length > 1 && (() => {
+              const parts = books.flatMap((b) => b.chapters.flatMap((c) => figures.get(c.chapter.id)?.review ?? []));
+              const r = bookReview(parts, cards);
+              if (r.hard + r.due + r.fresh === 0) return null;
+              const d = studiedToday(ALL_BOOKS, "both");
+              const start = () => setStudying({ book: ALL_BOOKS, color: "both", outside: r.outside,
+                chapters: parts.map((p) => ({ id: p.id, name: p.name, due: p.due, fresh: p.fresh, hard: p.hard })) });
+              return (
+                <li className="flex items-center gap-2 pr-2">
+                  <button onClick={start} className="flex-1 min-w-0 text-left px-2 py-3 active:bg-on-surface/8 rounded-md">
+                    <div className="text-body-lg font-semibold truncate">Study all</div>
+                    <div className="text-label-md mt-0.5 truncate text-on-surface-variant">The {books.length} books shown, at once</div>
+                    <div className="text-label-md truncate">
+                      {r.hard > 0 && <><span className="text-tertiary">{r.hard} difficult</span> · </>}
+                      <span className="text-primary">{r.due} due</span> · {r.fresh} new
+                    </div>
+                    {d.rounds + d.reviewed + d.fresh > 0 && (
+                      <div className="text-label-sm text-on-surface-variant truncate">
+                        Studied today: {d.rounds ? `${d.rounds} ${d.rounds === 1 ? "round" : "rounds"}` : "round in progress"}
+                      </div>
+                    )}
+                  </button>
+                  <button onClick={start} className={`shrink-0 ${chip} bg-secondary-container text-on-secondary-container`}>Study</button>
+                </li>
+              );
+            })()}
             {favouriteChapters.length > 0 && (
               <li>
                 <button onClick={() => setOpenBook(FAVOURITES)} className="w-full text-left px-2 py-3 active:bg-on-surface/8 rounded-md flex items-center gap-2">

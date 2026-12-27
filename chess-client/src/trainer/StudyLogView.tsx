@@ -131,7 +131,7 @@ export default function StudyLogView({ onClose, difficult }: { onClose: () => vo
                           <li key={e.id} className="px-6 py-1">
                             <div className="text-body-md truncate">
                               {e.kind === "study"
-                                ? <>{e.book} <span className="text-on-surface-variant">· as {e.color === "white" ? "White" : "Black"} · Study</span></>
+                                ? <>{e.book} <span className="text-on-surface-variant">{e.color === "both" ? "" : `· as ${e.color === "white" ? "White" : "Black"} `}· Study</span></>
                                 : <>{e.chapter} <span className="text-on-surface-variant">· {e.book} · drill</span></>}
                             </div>
                             <div className="text-label-md text-on-surface-variant">{figures(sum(group))}</div>

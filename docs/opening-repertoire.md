@@ -518,6 +518,15 @@ the round stands is under the board ("Move 12 of 45", the round's right and
 missed); the tabs come back in Review. On the phone, **Study** is in an open
 book, beside its name.
 
+**Study all**, at the top of the phone's book list, studies every book the
+list shows (its colour, ★ Favourites only) at once, in the same rounds: up to
+10 difficult moves, the longest waiting first, then 45 moves due, the most
+overdue first, then 15 new ones, the position with the most games first —
+from whichever book they are in, each move once (in the first book that has
+it). The board turns for each chapter's colour, and the header says whose
+chapter it is. Its rounds are kept apart from each book's own, and the
+**Log** has it as "All books shown".
+
 The day's rounds are kept on the device: opening **Study** again the same day
 goes on with the next round, and a round left part-way is taken up where it
 was. On the phone, **Log** shows what you studied — the last 30 days as a
