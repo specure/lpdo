@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasComments, validate, type LpdoChapter, type PNode, type Side } from "../trainer/format";
 import StudyLogView from "../trainer/StudyLogView";
-import { startSession, studiedToday } from "../trainer/studyLog";
+import { startSession, studiedTodayLine, type StudyColor } from "../trainer/studyLog";
 import { promoteInPackage } from "../trainer/promote";
 import { bookReview, chapterReview, type ChapterReview } from "../trainer/bookReview";
 import { buildDrill, cardCounts, drillCoverage, drillCut, type Card } from "../trainer/drill";
@@ -55,6 +55,8 @@ function byBook(chapters: LpdoChapter[]) {
 
 const bookKey = (book: string, color: string) => `${book}\u0000${color}`;
 const FAVOURITES = "\u0000favourites";
+/** Study all's name in the study log: the books shown, at once. */
+const ALL_BOOKS = "All books shown";
 const asColor = (color: string) => (color === "white" ? "White" : "Black");
 
 /** On an iPhone, not opened from the home screen: its storage may be cleared. */
@@ -70,7 +72,7 @@ export default function TrainerApp() {
   const drillLog = useMemo(() => drilling && startSession({ kind: "drill", book: drilling.book.name, color: drilling.book.color, chapter: drilling.name, chapterId: drilling.chapter.id }), [drilling]);
   const [logOpen, setLogOpen] = useState(false);
   // The daily review of a book: its steps.
-  const [studying, setStudying] = useState<{ book: string; color: Side; chapters: StudyChapter[]; outside: number } | null>(null);
+  const [studying, setStudying] = useState<{ book: string; color: StudyColor; chapters: StudyChapter[]; outside: number } | null>(null);
   // The server: linked or not, the last sync, a sync going on (its step).
   const [link, setLink] = useState<Link | null>(null);
   const [syncState, setSyncState] = useState<SyncState | null>(null);
@@ -240,19 +242,19 @@ export default function TrainerApp() {
   // The review reminder: the books the list shows (its colour, ★ Favourites
   // only), each with the moves the drill asks there — told to the server,
   // which counts those due. And the app's badge, while the app is open: the
-  // moves due in the books at the threshold or over.
+  // moves due in them all (as Study all counts them), at the threshold or over.
   const watched = useMemo(() => {
     if (!chapters || !prefs) return null;
     const favs = new Set(prefs.favouriteBooks);
     return byBook(chapters)
       .filter((b) => prefs.color === "both" || b.color === prefs.color)
       .filter((b) => !prefs.favouriteBooksOnly || favs.has(bookKey(b.book, b.color)))
-      .map((b): WatchBook & { due: number } => {
+      .map((b): WatchBook & { parts: ChapterReview[] } => {
         const keys = new Set<string>();
         for (const c of b.chapters) for (const k of figures.get(c.chapter.id)?.review.keys ?? []) keys.add(k);
-        return { name: b.book, color: b.color, cards: [...keys].sort(), due: studies.get(bookKey(b.book, b.color))?.due ?? 0 };
+        return { name: b.book, color: b.color, cards: [...keys].sort(), parts: b.chapters.flatMap((c) => figures.get(c.chapter.id)?.review ?? []) };
       });
-  }, [chapters, prefs, figures, studies]);
+  }, [chapters, prefs, figures]);
   const watchJson = useMemo(() => watched && JSON.stringify(watched.map(({ name, color, cards }) => ({ name, color, cards }))), [watched]);
   useEffect(() => {
     if (!pushOn || !link || !watchJson) return;
@@ -261,8 +263,9 @@ export default function TrainerApp() {
   }, [pushOn, link, watchJson]);
   useEffect(() => {
     if (!pushOn || !watched) return;
-    void setBadge(watched.filter((b) => b.due >= 45).reduce((s, b) => s + b.due, 0));
-  }, [pushOn, watched]);
+    const due = bookReview(watched.flatMap((b) => b.parts), cards).due;
+    void setBadge(due >= 45 ? due : 0);
+  }, [pushOn, watched, cards]);
   // The moves of the chapters left out, on the drill's lines as for the others.
   const offTotals = useMemo(() => {
     const out = new Map<number, number>();
@@ -547,6 +550,30 @@ export default function TrainerApp() {
             </div>
           )}
           <ul className="divide-y divide-outline/30">
+            {/* Study all: the books shown at once — their difficult moves,
+                moves due and new ones, round by round, each move once. */}
+            {books.length > 1 && (() => {
+              const parts = books.flatMap((b) => b.chapters.flatMap((c) => figures.get(c.chapter.id)?.review ?? []));
+              const r = bookReview(parts, cards);
+              if (r.hard + r.due + r.fresh === 0) return null;
+              const d = studiedTodayLine(ALL_BOOKS, "both");
+              const start = () => setStudying({ book: ALL_BOOKS, color: "both", outside: r.outside,
+                chapters: parts.map((p) => ({ id: p.id, name: p.name, due: p.due, fresh: p.fresh, hard: p.hard })) });
+              return (
+                <li className="flex items-center gap-2 pr-2">
+                  <button onClick={start} className="flex-1 min-w-0 text-left px-2 py-3 active:bg-on-surface/8 rounded-md">
+                    <div className="text-body-lg font-semibold truncate">Study all</div>
+                    <div className="text-label-md mt-0.5 truncate text-on-surface-variant">The {books.length} books shown, at once</div>
+                    <div className="text-label-md truncate">
+                      {r.hard > 0 && <><span className="text-tertiary">{r.hard} difficult</span> · </>}
+                      <span className="text-primary">{r.due} due</span> · {r.fresh} new
+                    </div>
+                    {d && <div className="text-label-sm text-on-surface-variant truncate">{d}</div>}
+                  </button>
+                  <button onClick={start} className={`shrink-0 ${chip} bg-secondary-container text-on-secondary-container`}>Study</button>
+                </li>
+              );
+            })()}
             {favouriteChapters.length > 0 && (
               <li>
                 <button onClick={() => setOpenBook(FAVOURITES)} className="w-full text-left px-2 py-3 active:bg-on-surface/8 rounded-md flex items-center gap-2">
@@ -583,12 +610,8 @@ export default function TrainerApp() {
                       </>)}
                     </div>
                     {(() => {
-                      const d = studiedToday(book, color);
-                      return d.rounds + d.reviewed + d.fresh > 0 ? (
-                        <div className="text-label-sm text-on-surface-variant truncate">
-                          Studied today: {d.rounds ? `${d.rounds} ${d.rounds === 1 ? "round" : "rounds"}` : "round in progress"}
-                        </div>
-                      ) : null;
+                      const d = studiedTodayLine(book, color);
+                      return d ? <div className="text-label-sm text-on-surface-variant truncate">{d}</div> : null;
                     })()}
                   </button>
                   {(() => {

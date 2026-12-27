@@ -192,6 +192,10 @@ export function Tree({ nodes, path, inSession, onLine, at, pick, depth = 0 }: {
 }
 
 /** The replay's steps, drawn: as characters iOS shows them as emoji. */
+/** Learning: how long ▶ stays (disabled) at the stretch's end before it
+ *  becomes Test. */
+const TEST_DELAY_MS = 2000;
+
 export const STEP_ICONS = {
   first: "M6 5h2v14H6zM19 5v14L9 12z",
   back: "M17 5v14L6 12z",
@@ -496,6 +500,17 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
     }
   };
 
+  // Learning, at the stretch's end: ▶ turns into Test only after a moment,
+  // so taps stepping through do not run on into the test by mistake.
+  const atStretchEnd = !!learning && reviewing && !!replaying && path.length >= replaying.length;
+  const [testReady, setTestReady] = useState(false);
+  useEffect(() => {
+    setTestReady(false);
+    if (!atStretchEnd) return;
+    const t = window.setTimeout(() => setTestReady(true), TEST_DELAY_MS);
+    return () => window.clearTimeout(t);
+  }, [atStretchEnd, replaying]);
+
   /** A step through the line reviewed, to the ply `to` (clamped). */
   const step = (to: number) => {
     if (!replaying || !reviewing) return;
@@ -504,7 +519,8 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
   };
 
   /** The stretch walked through, tested: its new moves met (shown), then
-   *  its moves of one's own asked from its start, the opponent's played. */
+   *  the line replayed from its first move — the way to the stretch played
+   *  by itself (a move due there asked) — and its moves of one's own asked. */
   const testIt = () => {
     if (!learning || !replaying || !cards) return;
     const cs = { ...cards };
@@ -528,14 +544,14 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
       setTally((x) => ({ ...x, fresh: x.fresh + met }));
     }
     setCards(cs);
-    const moves = replaying, start = learning.start;
+    const moves = replaying;
     answered.current = new Set();
     setMissedPlies([]);
     setNote(null);
     setReviewing(false);
     learnAsk.current = new Set(learning.keys);
     learnTest.current = true;
-    go(moves.slice(0, start), cs, anyLine, t, moves, false);
+    go([], cs, anyLine, t, moves, false);
   };
 
   /** The stretch of the line at hand that the board is in, learnt again:
@@ -911,7 +927,9 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
     : phase === "lineDone" ? "Line done"
     : phase === "lineEnd" ? "Line done — Test it again, Review it, or Next"
     : phase === "replayEnd" ? (reviewing ? "End of the line — Test it, or Next" : "Test done — again, Review it, or Next")
-    : anyLine ? "Every line drilled" : study ? "Done in this chapter" : "Done for today";
+    : anyLine ? "Every line drilled" : study?.pauseAfter ? "Done reviewing moves" : study ? "Done in this chapter" : "Done for today";
+  // The review done, the new moves next: a pause, with only the way on.
+  const pausing = phase === "sessionDone" && !anyLine && !!cards && !!study?.onNext && !!study.pauseAfter;
   // The chapter's comment on the move at hand — in a review, the move just
   // played, where the line is being understood; in the drill and a test, the
   // move shown or missed (before, it could give away the move).
@@ -1076,6 +1094,13 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
               <div className="flex items-center gap-1">
                 {([["first", learning?.start ?? 0, learning ? "To the stretch's start (Home)" : "To the start (Home)"], ["back", path.length - 1, "A move back (←)"], ["on", path.length + 1, "A move on (→)"], ["last", replaying.length, "To the end (End)"]] as const).map(([icon, to, title], i) => {
                   const off = i < 2 ? path.length <= (learning?.start ?? 0) : path.length >= replaying.length;
+                  // Learning, at the stretch's end: the step on is the test.
+                  if (icon === "on" && learning && off && testReady) return (
+                    <button key={icon} onClick={testIt} title="Test the line: replayed from its start, your moves asked"
+                      className="h-9 flex-1 inline-flex items-center justify-center rounded-md bg-primary text-on-primary text-label-lg">
+                      Test
+                    </button>
+                  );
                   return (
                     <button key={icon} onClick={() => step(to)} disabled={off} title={title} aria-label={title}
                       className="h-9 flex-1 inline-flex items-center justify-center rounded-md bg-surface-container text-on-surface hover:bg-on-surface/8 disabled:opacity-35">
@@ -1085,7 +1110,15 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
                 })}
               </div>
             )}
-            {status && <div className={`text-title-sm ${phase === "missed" ? "text-error" : phase === "show" ? "text-primary" : ""}`}>{status}</div>}
+            {/* The pause before the new moves: the way on beside the status. */}
+            {pausing ? (
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="text-title-sm">{status}</div>
+                <button onClick={nextStudyStep} className={`${pill} bg-primary text-on-primary`}>
+                  {study?.nextLabel ?? "Next ›"}
+                </button>
+              </div>
+            ) : status && <div className={`text-title-sm ${phase === "missed" ? "text-error" : phase === "show" ? "text-primary" : ""}`}>{status}</div>}
             {/* A line known, gone hazy: its stretch learnt again. */}
             {!learning && (phase === "review" || atEnd) && (
               <div>
@@ -1113,13 +1146,14 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
             )}
             {phase === "sessionDone" && !anyLine && (
               <div className="text-body-sm">
-                {tally.right + tally.wrong} reviewed · {tally.fresh} new
+                {pausing && study?.round ? <>This round: {roundReviewed} reviewed · <span className="text-success">{roundRight} right</span> · <span className="text-error">{roundWrong} missed</span></>
+                  : <>{tally.right + tally.wrong} reviewed · {tally.fresh} new</>}
                 {!study && counts && counts.fresh > 0 && perDay > 0 && (
                   <> · {counts.fresh} new left in these lines — about {Math.ceil(counts.fresh / perDay)} {Math.ceil(counts.fresh / perDay) === 1 ? "day" : "days"} at {perDay} a day</>
                 )}
               </div>
             )}
-            {phase === "sessionDone" && cards && (
+            {phase === "sessionDone" && cards && !pausing && (
               <div className="flex gap-2 flex-wrap pb-1">
                 {study?.onNext && (
                   <button onClick={nextStudyStep} className={`${pill} bg-primary text-on-primary`}>
@@ -1363,8 +1397,8 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
                   Cut rare ends{cut && (coverage >= 1 ? <span className="text-on-surface-variant"> · none at 100%</span> : s.cut > 0 && <span className="text-on-surface-variant"> · {s.cut} {s.cut === 1 ? "move" : "moves"} cut</span>)}
                 </label>
                 <label className="flex items-center gap-1.5 text-label-md text-on-surface-variant"
-                  title="How many new moves a day takes in, across the whole repertoire; moves due again are always asked">
-                  New a day
+                  title={study ? "New moves in each round of the Study, with three times as many moves due" : "How many new moves a day takes in, across the whole repertoire; moves due again are always asked"}>
+                  {study ? "New per round" : "New a day"}
                   <select value={perDay} onChange={(e) => {
                     const n = Number(e.target.value);
                     setPerDay(n);

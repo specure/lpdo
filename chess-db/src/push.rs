@@ -1,20 +1,21 @@
-//! The phone trainer's review reminder: a Web Push notification when a book
-//! has 45 or more learnt moves due for review (new moves do not count).
+//! The phone trainer's review reminder: a Web Push notification when the
+//! books the phone shows have 45 or more learnt moves due for review between
+//! them (new moves do not count) — what Study all would review.
 //!
 //! The phone subscribes (its browser's push address and keys) and tells the
 //! server which books it shows — its colour and favourites filters — each
 //! with the moves the drill asks there (the cards on its lines). Every 15
-//! minutes the server counts each book's cards due now; when a book reaches
-//! the threshold that was not over it before, one notification lists every
-//! book over it, with the sum of their moves due as the app's badge. A book
-//! notified is not again until it has been studied below the threshold.
+//! minutes the server counts the cards due now across them all, each move
+//! once; when the total reaches the threshold, one notification gives it
+//! (the app's badge) and each book's share. Told once, then not again until
+//! studied below the threshold.
 //!
 //! Web Push itself: the message encrypted for the phone (RFC 8291,
 //! aes128gcm) and the server identified by its own key (VAPID, RFC 8292),
 //! kept beside the database as `push-key`. The push service (Apple's, for
 //! an iPhone) carries it without being able to read it.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -134,8 +135,6 @@ pub fn subscribe(conn: &Connection, s: &Subscribe) -> Result<()> {
 /// The books a phone shows now: those it no longer shows forgotten as told.
 pub fn watch(conn: &Connection, endpoint: &str, books: Vec<WatchBook>) -> Result<()> {
     let Some(mut s) = load(conn, Some(endpoint))?.into_iter().next() else { bail!("this phone is not subscribed") };
-    let shown: HashSet<String> = books.iter().map(book_key).collect();
-    s.notified.retain(|k| shown.contains(k));
     s.books = books;
     save(conn, &s)
 }
@@ -145,7 +144,8 @@ pub fn unsubscribe(conn: &Connection, endpoint: &str) -> Result<()> {
     Ok(())
 }
 
-fn book_key(b: &WatchBook) -> String { format!("{}|{}", b.color, b.name) }
+/// Kept in `notified` once the total was told.
+const TOLD: &str = "all";
 
 // ── What is due ──────────────────────────────────────────────────────────────
 
@@ -156,22 +156,33 @@ pub struct BookDue {
     pub due: usize,
 }
 
-/// A phone's books at or over its threshold — learnt moves due now (a card
-/// met before, its review due); new moves have no card and do not count, nor
-/// difficult ones, waiting in the backlog for the Study.
-pub fn over(s: &Sub, cards: &std::collections::BTreeMap<String, crate::drill::Card>, now: i64) -> Vec<BookDue> {
-    s.books.iter().filter_map(|b| {
-        let due = b.cards.iter().collect::<BTreeSet<_>>().into_iter().filter(|k| cards.get(*k).is_some_and(|c| c.due <= now && !c.hard)).count();
-        (due as i64 >= s.threshold).then(|| BookDue { name: b.name.clone(), color: b.color.clone(), due })
-    }).collect()
+/// The moves due across a phone's books.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Due {
+    /// Each move once, though in several books.
+    pub total: usize,
+    /// The books with moves due, each with its own.
+    pub books: Vec<BookDue>,
 }
 
-/// What to do for a phone: notify (a book over that was not told), and the
-/// books over the threshold to keep as told.
-pub fn decide(over: &[BookDue], notified: &[String]) -> (bool, Vec<String>) {
-    let keys: Vec<String> = over.iter().map(|b| format!("{}|{}", b.color, b.name)).collect();
-    let newly = keys.iter().any(|k| !notified.contains(k));
-    (newly, keys)
+/// A phone's learnt moves due now (a card met before, its review due); new
+/// moves have no card and do not count, nor difficult ones, waiting in the
+/// backlog for the Study.
+pub fn due(s: &Sub, cards: &std::collections::BTreeMap<String, crate::drill::Card>, now: i64) -> Due {
+    let is_due = |k: &&String| cards.get(*k).is_some_and(|c| c.due <= now && !c.hard);
+    let all: BTreeSet<&String> = s.books.iter().flat_map(|b| b.cards.iter()).filter(is_due).collect();
+    let books = s.books.iter().filter_map(|b| {
+        let due = b.cards.iter().collect::<BTreeSet<_>>().into_iter().filter(is_due).count();
+        (due > 0).then(|| BookDue { name: b.name.clone(), color: b.color.clone(), due })
+    }).collect();
+    Due { total: all.len(), books }
+}
+
+/// What to do for a phone: notify (the total at the threshold, not told yet),
+/// and what to keep as told.
+pub fn decide(due: &Due, threshold: i64, notified: &[String]) -> (bool, Vec<String>) {
+    if (due.total as i64) < threshold { return (false, Vec::new()); }
+    (!notified.iter().any(|k| k == TOLD), vec![TOLD.to_string()])
 }
 
 /// The notification: its text and the badge.
@@ -179,18 +190,16 @@ pub fn decide(over: &[BookDue], notified: &[String]) -> (bool, Vec<String>) {
 pub struct Message {
     pub title: String,
     pub body: String,
-    /// The app's badge: the moves due in the books over the threshold.
+    /// The app's badge: the moves due in all the books.
     pub badge: usize,
     pub tag: &'static str,
 }
 
-pub fn message(over: &[BookDue]) -> Message {
-    let badge = over.iter().map(|b| b.due).sum();
-    let mut books: Vec<&BookDue> = over.iter().collect();
+pub fn message(due: &Due) -> Message {
+    let mut books: Vec<&BookDue> = due.books.iter().collect();
     books.sort_by(|a, b| b.due.cmp(&a.due).then(a.name.cmp(&b.name)));
-    let body = books.iter().map(|b| format!("{} — {} to review", b.name, b.due)).collect::<Vec<_>>().join("\n");
-    let title = if books.len() == 1 { "Moves to review".to_string() } else { format!("Moves to review in {} books", books.len()) };
-    Message { title, body, badge, tag: "lpdo-review" }
+    let body = books.iter().map(|b| format!("{} — {}", b.name, b.due)).collect::<Vec<_>>().join("\n");
+    Message { title: format!("{} moves to review", due.total), body, badge: due.total, tag: "lpdo-review" }
 }
 
 // ── Web Push ─────────────────────────────────────────────────────────────────
@@ -322,14 +331,14 @@ pub async fn send(vapid: &Vapid, s: &Sub, msg: &Message) -> Result<Sent> {
 /// The phones' books counted, and those with a book newly over told.
 pub async fn check_all(state: &crate::serve::AppState, vapid: &Vapid) -> Result<()> {
     let now = chrono::Utc::now().timestamp_millis();
-    let found = state.reads.run(move |conn| -> Result<Vec<(Sub, Vec<BookDue>)>> {
+    let found = state.reads.run(move |conn| -> Result<Vec<(Sub, Due)>> {
         let subs = load(conn, None)?;
         if subs.is_empty() { return Ok(Vec::new()); }
         let cards = crate::drill::cards(conn)?;
-        Ok(subs.into_iter().map(|s| { let o = over(&s, &cards, now); (s, o) }).collect())
+        Ok(subs.into_iter().map(|s| { let d = due(&s, &cards, now); (s, d) }).collect())
     }).await?;
     for (mut s, o) in found {
-        let (newly, keys) = decide(&o, &s.notified);
+        let (newly, keys) = decide(&o, s.threshold, &s.notified);
         if newly {
             match send(vapid, &s, &message(&o)).await {
                 Ok(Sent::Ok) => {}
@@ -368,23 +377,21 @@ pub async fn test(state: &crate::serve::AppState, endpoint: String) -> Result<()
     let vapid = Vapid::load_or_create(&state.db_path)?;
     let now = chrono::Utc::now().timestamp_millis();
     let e = endpoint.clone();
-    let (s, all) = state.reads.run(move |conn| -> Result<(Sub, Vec<BookDue>)> {
+    let (s, d) = state.reads.run(move |conn| -> Result<(Sub, Due)> {
         let Some(s) = load(conn, Some(&e))?.into_iter().next() else { bail!("this phone is not subscribed") };
         let cards = crate::drill::cards(conn)?;
-        let every = Sub { threshold: 0, ..s.clone() };
-        Ok((s, over(&every, &cards, now)))
+        let d = due(&s, &cards, now);
+        Ok((s, d))
     }).await?;
-    let over_now: Vec<BookDue> = all.iter().filter(|b| b.due as i64 >= s.threshold).cloned().collect();
-    let mut msg = if over_now.is_empty() {
-        let most = all.iter().map(|b| b.due).max().unwrap_or(0);
+    let mut msg = if (d.total as i64) < s.threshold {
         Message {
             title: "Review reminder: on".into(),
-            body: format!("You will be told when a book has {} moves or more to review (the most now: {most}).", s.threshold),
+            body: format!("You will be told when the books shown have {} moves or more to review (now: {}).", s.threshold, d.total),
             badge: 0,
             tag: "lpdo-review",
         }
     } else {
-        message(&over_now)
+        message(&d)
     };
     msg.title = format!("Test — {}", msg.title);
     match send(&vapid, &s, &msg).await? {
@@ -434,29 +441,35 @@ mod tests {
         cards.insert("c".to_string(), card(2_000)); // not yet
         // "d": new, no card.
         let b = WatchBook { name: "Catalan".into(), color: "white".into(), cards: vec!["a".into(), "b".into(), "c".into(), "d".into(), "a".into()] };
-        let o = over(&sub(vec![b.clone()], 2), &cards, now);
-        assert_eq!(o, vec![BookDue { name: "Catalan".into(), color: "white".into(), due: 2 }]);
-        assert!(over(&sub(vec![b], 3), &cards, now).is_empty());
+        // "b" in a second book too: once in the total.
+        let n = WatchBook { name: "Najdorf".into(), color: "black".into(), cards: vec!["b".into()] };
+        let d = due(&sub(vec![b, n], 2), &cards, now);
+        assert_eq!(d, Due { total: 2, books: vec![
+            BookDue { name: "Catalan".into(), color: "white".into(), due: 2 },
+            BookDue { name: "Najdorf".into(), color: "black".into(), due: 1 },
+        ] });
     }
 
     #[test]
     fn told_once_until_studied_below() {
-        let cat = BookDue { name: "Catalan".into(), color: "white".into(), due: 50 };
-        let naj = BookDue { name: "Najdorf".into(), color: "black".into(), due: 46 };
-        // Catalan over: told.
-        let (newly, told) = decide(std::slice::from_ref(&cat), &[]);
+        let cat = BookDue { name: "Catalan".into(), color: "white".into(), due: 30 };
+        let naj = BookDue { name: "Najdorf".into(), color: "black".into(), due: 20 };
+        let at = |total| Due { total, books: vec![naj.clone(), cat.clone()] };
+        // Below: nothing.
+        assert_eq!(decide(&at(44), 45, &[]), (false, vec![]));
+        // At the threshold between the books: told.
+        let (newly, told) = decide(&at(48), 45, &[]);
         assert!(newly);
+        let m = message(&at(48));
+        assert_eq!((m.title.as_str(), m.body.as_str(), m.badge), ("48 moves to review", "Catalan — 30\nNajdorf — 20", 48));
         // Still over: not again.
-        assert!(!decide(std::slice::from_ref(&cat), &told).0);
-        // The Najdorf joins: told, both in the one message.
-        let (newly, told2) = decide(&[cat.clone(), naj.clone()], &told);
-        assert!(newly);
-        let m = message(&[naj.clone(), cat.clone()]);
-        assert_eq!((m.title.as_str(), m.body.as_str(), m.badge), ("Moves to review in 2 books", "Catalan — 50 to review\nNajdorf — 46 to review", 96));
-        // Catalan studied below: forgotten; over again: told again.
-        let (newly, told3) = decide(std::slice::from_ref(&naj), &told2);
-        assert!(!newly);
-        assert!(decide(&[cat, naj], &told3).0);
+        assert!(!decide(&at(60), 45, &told).0);
+        // Studied below: forgotten; over again: told again.
+        let (newly, told2) = decide(&at(10), 45, &told);
+        assert!(!newly && told2.is_empty());
+        assert!(decide(&at(45), 45, &told2).0);
+        // Told under the old rule (a book's key): told again under this one.
+        assert!(decide(&at(45), 45, &["white|Catalan".into()]).0);
     }
 
     #[test]

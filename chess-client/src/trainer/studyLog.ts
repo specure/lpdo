@@ -8,6 +8,10 @@
 
 import type { Side } from "./format";
 
+/** What a study is of: a book's colour, or — "both" — every book shown at
+ *  once (Study all). */
+export type StudyColor = Side | "both";
+
 /** One session: a book's study, or a chapter's drill. */
 export interface LogEntry {
   id: string;
@@ -19,7 +23,7 @@ export interface LogEntry {
   active: number;
   kind: "study" | "drill";
   book: string;
-  color: Side;
+  color: StudyColor;
   /** A drill's chapter. */
   chapter?: string;
   chapterId?: number;
@@ -74,7 +78,7 @@ function write(l: Log): void {
   try { localStorage.setItem(KEY, JSON.stringify(l)); } catch { /* full or off: not kept */ }
 }
 
-const bookKey = (book: string, color: Side, day = localDay()) => `${day}|${color}|${book}`;
+const bookKey = (book: string, color: StudyColor, day = localDay()) => `${day}|${color}|${book}`;
 
 /** The sessions of the last 30 days, the newest first. */
 export const logEntries = (): LogEntry[] => read().entries.slice().sort((a, b) => b.start - a.start);
@@ -99,17 +103,30 @@ export function mergeEntries(remote: LogEntry[]): number {
 }
 
 /** A book's Study today, summed over its sessions. */
-export function studiedToday(book: string, color: Side): { rounds: number; reviewed: number; fresh: number } {
+export function studiedToday(book: string, color: StudyColor): { rounds: number; reviewed: number; fresh: number } {
   const today = localDay();
   return read().entries.filter((e) => e.day === today && e.kind === "study" && e.book === book && e.color === color)
     .reduce((s, e) => ({ rounds: s.rounds + e.rounds, reviewed: s.reviewed + e.reviewed, fresh: s.fresh + e.fresh }), { rounds: 0, reviewed: 0, fresh: 0 });
 }
 
 /** A book's study today: its rounds, and the round going on. */
-export const bookDay = (book: string, color: Side): BookDay => read().books[bookKey(book, color)] ?? { rounds: 0, reviewed: 0, fresh: 0 };
+export const bookDay = (book: string, color: StudyColor): BookDay => read().books[bookKey(book, color)] ?? { rounds: 0, reviewed: 0, fresh: 0 };
+
+/** "Studied today: …" for a book's line: the rounds finished, and the one
+ *  begun and left part-way (its moves counted, not yet finished). */
+export function studiedTodayLine(book: string, color: StudyColor): string | null {
+  const b = bookDay(book, color);
+  const s = studiedToday(book, color);
+  const rounds = Math.max(b.rounds, s.rounds);
+  const going = b.reviewed + b.fresh > 0 || (rounds === 0 && s.reviewed + s.fresh > 0);
+  if (!rounds && !going) return null;
+  const done = rounds ? `${rounds} ${rounds === 1 ? "round" : "rounds"}` : "";
+  const now = going ? (rounds ? `round ${rounds + 1} in progress` : "round in progress") : "";
+  return `Studied today: ${[done, now].filter(Boolean).join(" · ")}`;
+}
 
 /** A book's round finished today: the next one begins from nothing. */
-export function roundDone(book: string, color: Side): void {
+export function roundDone(book: string, color: StudyColor): void {
   const l = read();
   const k = bookKey(book, color);
   const b = l.books[k] ?? { rounds: 0, reviewed: 0, fresh: 0 };
@@ -133,7 +150,7 @@ export interface LogSession {
 }
 
 /** A session begun: its entry made at its first answer. */
-export function startSession(what: { kind: "study" | "drill"; book: string; color: Side; chapter?: string; chapterId?: number }): LogSession {
+export function startSession(what: { kind: "study" | "drill"; book: string; color: StudyColor; chapter?: string; chapterId?: number }): LogSession {
   const id = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   const start = Date.now();
   if (what.kind === "study") currentStudy.set(bookKey(what.book, what.color), id);

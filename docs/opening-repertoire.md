@@ -320,7 +320,7 @@ with an arrow, and how it stands among the moves played there (the most
 played or a rare one, a surprise for the opponent, with each move's share and
 score), which you play — and asked a little later in the
 same session, then on the schedule. A day takes in only so many new moves,
-across the whole repertoire (**New a day**: 5, 10, 15 — the default — 25 or
+across the whole repertoire (**New per round**, in a chapter's drill a day's: 5, 10, 15 — the default — 25 or
 all); when they are
 used up and the session is done, **Learn 15 more today** adds more, and the end
 of the session says how many are left ("71 new left in these lines — about 5
@@ -435,7 +435,7 @@ Then the trainer syncs when it opens, after each drill or review, and on
   it; unticking a chapter leaves it out — an introduction, say — and it
   leaves the phone, what you learnt kept. The ticks are sent to the server
   together on **Done**, then one sync (**Cancel** drops them);
-- the drill's settings (**Lines**, **Cut rare ends**, **New a day**) are one
+- the drill's settings (**Lines**, **Cut rare ends**, **New per round**) are one
   for the phone and the computer;
 - each book has its **Study** here too.
 
@@ -453,13 +453,15 @@ those books.
 ### The review reminder
 
 **Server → Review reminder → Turn on** (the trainer on the home screen, iOS
-16.4 or later; allow its notifications) has your server tell you when a book
-has **45 or more learnt moves due for review** — new moves do not count. The
-books are those the list shows, by its colour and **★ Favourites only**; the
-moves those on your **Lines**. The server counts them every 15 minutes, and
-one notification lists every book at 45 or over ("Catalan — 52 to review");
-tapping it opens the trainer. The app's icon shows their moves due as its
-badge. A book is told once, and again only after it was studied below 45.
+16.4 or later; allow its notifications) has your server tell you when the
+books the list shows (by its colour and **★ Favourites only**) have **45 or
+more learnt moves due for review between them** — what **Study all** would
+review, each move once; new moves and difficult ones do not count. The moves
+are those on your **Lines**. The server counts them every 15 minutes; the
+notification gives the total and each book's share ("52 moves to review —
+Catalan 30, Najdorf 22"); tapping it opens the trainer. The app's icon shows
+the total as its badge. You are told once, and again only after the books
+were studied below 45.
 **Send a test** sends one at once.
 
 The message goes from your server through Apple's push service (Web Push),
@@ -481,11 +483,11 @@ active chapters (those the phone syncs) as one, in **rounds**:
 
 1. **Difficult moves** — up to 10 of them, looked at, then tested (see
    *Difficult moves*).
-2. **Moves due** — up to three times **New a day** of them (45 at 15 a day),
+2. **Moves due** — up to three times **New per round** of them (45 at 15),
    the difficult ones apart, the most overdue first, whichever chapter they are in: each chapter in
    turn asks its share, the others' moves played by themselves on the way.
    A move in several chapters is asked once.
-3. **New moves** — up to **New a day** of them, the position with the most
+3. **New moves** — up to **New per round** of them, the position with the most
    games in the database first, whichever chapter it is in: a move in one
    chapter may be followed by one in another. A move is never taught before
    a new move of yours on the way to it. New moves are learnt a **stretch**
@@ -495,19 +497,21 @@ active chapters (those the phone syncs) as one, in **rounds**:
    of the round's are learnt): you step through it (▶) with the chapter's
    comments and the book's arrows; on the opponent's turn the **Moves** tab
    marks their replies by the database *left out* (in the book, not in your
-   lines) or *not in book* (a gap to fill). Then **Test** asks your moves from the
-   stretch's start; a move missed comes back until you answer it right.
+   lines) or *not in book* (a gap to fill). Then **Test** — 2 seconds after the stretch's
+   end it takes the place of ▶ — replays the line from its first move (the
+   way to the stretch played by itself) and asks your moves in it; a move missed comes back until you answer it right.
    (A chapter's own **Drill** teaches its new moves the same way.) In any
    line, **Learn this stretch again** walks you through the stretch you are
    in and tests it — for a line gone hazy.
 
 Then: "Round 1 done — 45 reviewed · 15 new. Enough for today — or another
 round?" **Another round** goes on with the next 45 and 15 (the day's **New
-today** grows to make room); **Done** stops. With **New a day** set to *no
+today** grows to make room); **Done** stops. With **New per round** set to *no
 limit* a round takes every move due, then every new one. With **Auto** on
 the study goes on from one chapter to the next by itself; off, **Next ›**.
-After the moves due the round stops, Auto or not — "The moves due are done"
-— to look back over the lines before **On to the new moves ›**.
+After the moves due the round stops, Auto or not — "Done reviewing moves",
+with the round's figures — to look back over the lines before **On to the
+new moves ›**.
 
 **‹ Previous** goes back through the round's lines, into the chapters before
 too; a line gone back to asks all your moves in it (a right answer before a
@@ -517,6 +521,15 @@ chapter's: a line being tested is not skipped. While a line is tested, where
 the round stands is under the board ("Move 12 of 45", the round's right and
 missed); the tabs come back in Review. On the phone, **Study** is in an open
 book, beside its name.
+
+**Study all**, at the top of the phone's book list, studies every book the
+list shows (its colour, ★ Favourites only) at once, in the same rounds: up to
+10 difficult moves, the longest waiting first, then 45 moves due, the most
+overdue first, then 15 new ones, the position with the most games first —
+from whichever book they are in, each move once (in the first book that has
+it). The board turns for each chapter's colour, and the header says whose
+chapter it is. Its rounds are kept apart from each book's own, and the
+**Log** has it as "All books shown".
 
 The day's rounds are kept on the device: opening **Study** again the same day
 goes on with the next round, and a round left part-way is taken up where it

@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **New per round** — the setting beside Lines and Cut rare ends, called
+  *New a day* before: the new moves in each round of a Study (and the moves
+  due, three times as many). A chapter's drill still takes it as a day's.
+- **Phone trainer: Study all** — at the top of the book list, studies every
+  book shown (its colour, ★ Favourites only) at once, round by round as a
+  book's Study: up to 10 difficult moves, 45 moves due and 15 new ones, from
+  whichever book they are in, each move once. The board turns for each
+  chapter's colour. In the Log as "All books shown".
 - **Difficult moves** — a move missed three times after learning it goes
   into the book's backlog of difficult moves, worked out from all your
   answers (so it starts with your history). Each round of a book's **Study**
@@ -22,10 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the move you played is kept: the trainer says how often you played it
   there. The Log counts them; the review reminder does not.
 - **Phone trainer: review reminder** — in **Server**, **Review reminder**
-  has the server send a notification when a book the list shows (its colour,
-  ★ Favourites only) has 45 or more learnt moves due for review (new moves do
-  not count): checked every 15 minutes, one notification for all such books,
-  their moves due on the app's badge. Web Push, encrypted, through Apple's
+  has the server send a notification when the books the list shows (its
+  colour, ★ Favourites only) have 45 or more learnt moves due for review
+  between them, as Study all counts them (new moves do not count): checked
+  every 15 minutes, the total on the app's badge. Web Push, encrypted, through Apple's
   push service; **Send a test** tries it.
 - **Study log kept on the server** — a linked phone sends its study log on
   each sync, and the server keeps every session for good; a phone whose
@@ -79,7 +87,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the Moves tab, which marks the opponent's replies by the database (3% or
   more) *left out* (in the book, not in your lines) or *not in book* (a
   gap); the status says "Learning new moves (4 of 15 learnt)" — then
-  **Test** asks your moves from its start. Stretches go by the games of their first position;
+  **Test** (also in place of ▶, a moment after the stretch's end) replays the line
+  from its first move and asks your moves in the stretch. Stretches go by the games of their first position;
   a round takes them whole. In any line, **Learn this stretch again** does
   the same for a stretch gone hazy (a miss counts; the walk-through alone
   changes nothing).

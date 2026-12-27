@@ -38,9 +38,9 @@ const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
  *  the drill's lines), the moves to it and the position. */
 export interface Item { key: string; book: string; color: Side; drill: Drill; node: PNode; path: PNode[]; fen: string }
 
-/** The moves `keys` (in that order) on the drill's lines of the book's
- *  chapters `pkgs` (in the book's order), each in the first that has it. */
-export function difficultItems(pkgs: LpdoChapter[], keys: string[], book: string, color: Side, coverage: number, cut: boolean): Item[] {
+/** The moves `keys` (in that order) on the drill's lines of the chapters
+ *  `pkgs` (in the books' order), each in the first that has it. */
+export function difficultItems(pkgs: LpdoChapter[], keys: string[], coverage: number, cut: boolean): Item[] {
   const want = new Set(keys);
   const out = new Map<string, Item>();
   for (const pkg of pkgs) {
@@ -50,7 +50,7 @@ export function difficultItems(pkgs: LpdoChapter[], keys: string[], book: string
       const path = pathTo(drill, node);
       const fen = drill.fenBefore.get(node);
       if (!path || !fen) continue;
-      out.set(key, { key, book, color, drill, node, path, fen });
+      out.set(key, { key, book: pkg.book.name, color: pkg.book.color, drill, node, path, fen });
     }
   }
   return keys.flatMap((k) => out.get(k) ?? []);
@@ -458,7 +458,7 @@ export default function DifficultRun({ items, label, store, conflicts, log, onDo
         <div className="min-w-0 flex-1 short:flex short:items-baseline short:gap-2">
           <div className="text-body-md truncate short:text-label-md">{label} · difficult moves</div>
           <div className="text-label-sm text-on-surface-variant truncate">
-            {shown && !done ? shown.drill.chapter.name : `${items.length} looked at and tested`}
+            {shown && !done ? `${shown.drill.chapter.name}${items.some((x) => x.book !== shown.book) ? ` · ${shown.book}` : ""}` : `${items.length} looked at and tested`}
           </div>
         </div>
         <button onClick={onClose} className={`${pill} text-primary hover:bg-primary/8`}>Close</button>
@@ -466,7 +466,7 @@ export default function DifficultRun({ items, label, store, conflicts, log, onDo
       <div className="flex-1 min-h-0 flex flex-col md:flex-row">
         <div className="shrink-0 w-full aspect-square max-h-[60dvh] md:max-h-none md:w-auto md:h-full md:max-w-[calc(100%-20rem)] flex p-2">
           <div className="flex-1 min-h-0 min-w-0 flex">
-            <DrillBoard fen={fen} orientation={items[0].color} active={(phase === "look" && !exploring) || phase === "ask" || phase === "missed"}
+            <DrillBoard fen={fen} orientation={(shown ?? items[0]).color} active={(phase === "look" && !exploring) || phase === "ask" || phase === "missed"}
               onMove={onMove} lastMove={lastMove} arrows={arrows} />
           </div>
         </div>
