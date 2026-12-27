@@ -105,7 +105,7 @@ export default function StudyLogView({ onClose, difficult }: { onClose: () => vo
           <div className="px-4 py-3 space-y-0.5 text-body-sm text-on-surface-variant">
             <div>This week: {weekDays} {weekDays === 1 ? "day" : "days"} · {week.reviewed + week.fresh} moves{week.difficult ? ` · ${week.difficult} difficult (${week.cleared} cleared)` : ""} · {minutes(week.active)}</div>
             {running > 0 && <div>{running} {running === 1 ? "day" : "days"} running</div>}
-            {difficult != null && difficult > 0 && <div>Difficult moves left now: {difficult} — missed three times after learning, looked at and tested first in the Study</div>}
+            {difficult != null && difficult > 0 && <div>Difficult moves: {difficult}</div>}
           </div>
           {/* The days, the newest first: by book and chapter when opened. */}
           <ul className="divide-y divide-outline/30 border-t border-outline/40">
