@@ -7,10 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-27
+
 ### Added
-- **New per round** — the setting beside Lines and Cut rare ends, called
-  *New a day* before: the new moves in each round of a Study (and the moves
-  due, three times as many). A chapter's drill still takes it as a day's.
 - **Phone trainer: Study all** — at the top of the book list, studies every
   book shown (its colour, ★ Favourites only) at once, round by round as a
   book's Study: up to 10 difficult moves, 45 moves due and 15 new ones, from
@@ -108,6 +107,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   book's moves is reviewed, its line, as one tapped in the Tree tab.
 
 ### Changed
+- **New per round** — the setting beside Lines and Cut rare ends, called
+  *New a day* before: the new moves in each round of a Study (and the moves
+  due, three times as many). A chapter's drill still takes it as a day's.
 - **Another book's move is a miss** — where your active books give you
   different moves in a position, playing the other book's move now counts
   as a miss (it was taken with "try again"); the drill still says whose move
@@ -1991,7 +1993,8 @@ Initial public release — a cross-platform desktop chess database.
 - Release CI producing Debian/Linux (`.deb`, `.AppImage`) and Windows (NSIS
   `.exe`) builds, with the name-normalisation cache-service key baked in.
 
-[Unreleased]: https://github.com/specure/lpdo/compare/v0.27.1...HEAD
+[Unreleased]: https://github.com/specure/lpdo/compare/v0.28.0...HEAD
+[0.28.0]: https://github.com/specure/lpdo/compare/v0.27.1...v0.28.0
 [0.27.1]: https://github.com/specure/lpdo/compare/v0.27.0...v0.27.1
 [0.27.0]: https://github.com/specure/lpdo/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/specure/lpdo/compare/v0.25.0...v0.26.0
