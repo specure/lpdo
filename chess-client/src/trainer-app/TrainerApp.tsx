@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasComments, validate, type LpdoChapter, type PNode, type Side } from "../trainer/format";
 import StudyLogView from "../trainer/StudyLogView";
+import DueChartView from "../trainer/DueChartView";
 import { startSession, studiedTodayLine, type StudyColor } from "../trainer/studyLog";
 import { promoteInPackage } from "../trainer/promote";
 import { bookReview, chapterReview, type ChapterReview } from "../trainer/bookReview";
@@ -71,6 +72,8 @@ export default function TrainerApp() {
   // A chapter's drill: logged (studyLog), a session a drill.
   const drillLog = useMemo(() => drilling && startSession({ kind: "drill", book: drilling.book.name, color: drilling.book.color, chapter: drilling.name, chapterId: drilling.chapter.id }), [drilling]);
   const [logOpen, setLogOpen] = useState(false);
+  // The moves due ahead, for Study all's books: their cards, each once.
+  const [dueChart, setDueChart] = useState<{ keys: Set<string>; books: number } | null>(null);
   // The daily review of a book: its steps.
   const [studying, setStudying] = useState<{ book: string; color: StudyColor; chapters: StudyChapter[]; outside: number } | null>(null);
   // The server: linked or not, the last sync, a sync going on (its step).
@@ -299,6 +302,13 @@ export default function TrainerApp() {
     return (
       <div className="h-[100dvh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-surface">
         <StudyLogView onClose={() => setLogOpen(false)} difficult={Object.values(cards ?? {}).filter((c) => c.hard).length} />
+      </div>
+    );
+  }
+  if (dueChart) {
+    return (
+      <div className="h-[100dvh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-surface">
+        <DueChartView onClose={() => setDueChart(null)} keys={dueChart.keys} cards={cards ?? {}} books={dueChart.books} />
       </div>
     );
   }
@@ -555,22 +565,27 @@ export default function TrainerApp() {
             {books.length > 1 && (() => {
               const parts = books.flatMap((b) => b.chapters.flatMap((c) => figures.get(c.chapter.id)?.review ?? []));
               const r = bookReview(parts, cards);
-              if (r.hard + r.due + r.fresh === 0) return null;
+              const any = r.hard + r.due + r.fresh > 0;
               const d = studiedTodayLine(ALL_BOOKS, "both");
+              const chart = () => setDueChart({ keys: new Set(parts.flatMap((p) => [...p.keys])), books: books.length });
               const start = () => setStudying({ book: ALL_BOOKS, color: "both", outside: r.outside,
                 chapters: parts.map((p) => ({ id: p.id, name: p.name, due: p.due, fresh: p.fresh, hard: p.hard })) });
               return (
                 <li className="flex items-center gap-2 pr-2">
-                  <button onClick={start} className="flex-1 min-w-0 text-left px-2 py-3 active:bg-on-surface/8 rounded-md">
+                  <button onClick={any ? start : chart} className="flex-1 min-w-0 text-left px-2 py-3 active:bg-on-surface/8 rounded-md">
                     <div className="text-body-lg font-semibold truncate">Study all</div>
                     <div className="text-label-md mt-0.5 truncate text-on-surface-variant">The {books.length} books shown, at once</div>
                     <div className="text-label-md truncate">
-                      {r.hard > 0 && <><span className="text-tertiary">{r.hard} difficult</span> · </>}
-                      <span className="text-primary">{r.due} due</span> · {r.fresh} new
+                      {any ? (<>
+                        {r.hard > 0 && <><span className="text-tertiary">{r.hard} difficult</span> · </>}
+                        <span className="text-primary">{r.due} due</span> · {r.fresh} new
+                      </>) : <span className="text-success">all known</span>}
                     </div>
                     {d && <div className="text-label-sm text-on-surface-variant truncate">{d}</div>}
                   </button>
-                  <button onClick={start} className={`shrink-0 ${chip} bg-secondary-container text-on-secondary-container`}>Study</button>
+                  {/* The moves due ahead: hour by hour, day by day. */}
+                  <button onClick={chart} className={`shrink-0 ${chip} border border-outline/60 text-primary`}>Due chart</button>
+                  {any && <button onClick={start} className={`shrink-0 ${chip} bg-secondary-container text-on-secondary-container`}>Study</button>}
                 </li>
               );
             })()}
