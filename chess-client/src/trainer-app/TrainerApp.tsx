@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasComments, validate, type LpdoChapter, type PNode, type Side } from "../trainer/format";
 import StudyLogView from "../trainer/StudyLogView";
-import { startSession, studiedToday, type StudyColor } from "../trainer/studyLog";
+import { startSession, studiedTodayLine, type StudyColor } from "../trainer/studyLog";
 import { promoteInPackage } from "../trainer/promote";
 import { bookReview, chapterReview, type ChapterReview } from "../trainer/bookReview";
 import { buildDrill, cardCounts, drillCoverage, drillCut, type Card } from "../trainer/drill";
@@ -556,7 +556,7 @@ export default function TrainerApp() {
               const parts = books.flatMap((b) => b.chapters.flatMap((c) => figures.get(c.chapter.id)?.review ?? []));
               const r = bookReview(parts, cards);
               if (r.hard + r.due + r.fresh === 0) return null;
-              const d = studiedToday(ALL_BOOKS, "both");
+              const d = studiedTodayLine(ALL_BOOKS, "both");
               const start = () => setStudying({ book: ALL_BOOKS, color: "both", outside: r.outside,
                 chapters: parts.map((p) => ({ id: p.id, name: p.name, due: p.due, fresh: p.fresh, hard: p.hard })) });
               return (
@@ -568,11 +568,7 @@ export default function TrainerApp() {
                       {r.hard > 0 && <><span className="text-tertiary">{r.hard} difficult</span> · </>}
                       <span className="text-primary">{r.due} due</span> · {r.fresh} new
                     </div>
-                    {d.rounds + d.reviewed + d.fresh > 0 && (
-                      <div className="text-label-sm text-on-surface-variant truncate">
-                        Studied today: {d.rounds ? `${d.rounds} ${d.rounds === 1 ? "round" : "rounds"}` : "round in progress"}
-                      </div>
-                    )}
+                    {d && <div className="text-label-sm text-on-surface-variant truncate">{d}</div>}
                   </button>
                   <button onClick={start} className={`shrink-0 ${chip} bg-secondary-container text-on-secondary-container`}>Study</button>
                 </li>
@@ -614,12 +610,8 @@ export default function TrainerApp() {
                       </>)}
                     </div>
                     {(() => {
-                      const d = studiedToday(book, color);
-                      return d.rounds + d.reviewed + d.fresh > 0 ? (
-                        <div className="text-label-sm text-on-surface-variant truncate">
-                          Studied today: {d.rounds ? `${d.rounds} ${d.rounds === 1 ? "round" : "rounds"}` : "round in progress"}
-                        </div>
-                      ) : null;
+                      const d = studiedTodayLine(book, color);
+                      return d ? <div className="text-label-sm text-on-surface-variant truncate">{d}</div> : null;
                     })()}
                   </button>
                   {(() => {

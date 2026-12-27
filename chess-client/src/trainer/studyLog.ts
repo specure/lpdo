@@ -112,6 +112,19 @@ export function studiedToday(book: string, color: StudyColor): { rounds: number;
 /** A book's study today: its rounds, and the round going on. */
 export const bookDay = (book: string, color: StudyColor): BookDay => read().books[bookKey(book, color)] ?? { rounds: 0, reviewed: 0, fresh: 0 };
 
+/** "Studied today: …" for a book's line: the rounds finished, and the one
+ *  begun and left part-way (its moves counted, not yet finished). */
+export function studiedTodayLine(book: string, color: StudyColor): string | null {
+  const b = bookDay(book, color);
+  const s = studiedToday(book, color);
+  const rounds = Math.max(b.rounds, s.rounds);
+  const going = b.reviewed + b.fresh > 0 || (rounds === 0 && s.reviewed + s.fresh > 0);
+  if (!rounds && !going) return null;
+  const done = rounds ? `${rounds} ${rounds === 1 ? "round" : "rounds"}` : "";
+  const now = going ? (rounds ? `round ${rounds + 1} in progress` : "round in progress") : "";
+  return `Studied today: ${[done, now].filter(Boolean).join(" · ")}`;
+}
+
 /** A book's round finished today: the next one begins from nothing. */
 export function roundDone(book: string, color: StudyColor): void {
   const l = read();
