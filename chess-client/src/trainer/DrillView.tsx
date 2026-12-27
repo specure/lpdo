@@ -504,7 +504,8 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
   };
 
   /** The stretch walked through, tested: its new moves met (shown), then
-   *  its moves of one's own asked from its start, the opponent's played. */
+   *  the line replayed from its first move — the way to the stretch played
+   *  by itself (a move due there asked) — and its moves of one's own asked. */
   const testIt = () => {
     if (!learning || !replaying || !cards) return;
     const cs = { ...cards };
@@ -528,14 +529,14 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
       setTally((x) => ({ ...x, fresh: x.fresh + met }));
     }
     setCards(cs);
-    const moves = replaying, start = learning.start;
+    const moves = replaying;
     answered.current = new Set();
     setMissedPlies([]);
     setNote(null);
     setReviewing(false);
     learnAsk.current = new Set(learning.keys);
     learnTest.current = true;
-    go(moves.slice(0, start), cs, anyLine, t, moves, false);
+    go([], cs, anyLine, t, moves, false);
   };
 
   /** The stretch of the line at hand that the board is in, learnt again:
@@ -1078,6 +1079,13 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
               <div className="flex items-center gap-1">
                 {([["first", learning?.start ?? 0, learning ? "To the stretch's start (Home)" : "To the start (Home)"], ["back", path.length - 1, "A move back (←)"], ["on", path.length + 1, "A move on (→)"], ["last", replaying.length, "To the end (End)"]] as const).map(([icon, to, title], i) => {
                   const off = i < 2 ? path.length <= (learning?.start ?? 0) : path.length >= replaying.length;
+                  // Learning, at the stretch's end: the step on is the test.
+                  if (icon === "on" && learning && off) return (
+                    <button key={icon} onClick={testIt} title="Test the line: replayed from its start, your moves asked"
+                      className="h-9 flex-1 inline-flex items-center justify-center rounded-md bg-primary text-on-primary text-label-lg">
+                      Test
+                    </button>
+                  );
                   return (
                     <button key={icon} onClick={() => step(to)} disabled={off} title={title} aria-label={title}
                       className="h-9 flex-1 inline-flex items-center justify-center rounded-md bg-surface-container text-on-surface hover:bg-on-surface/8 disabled:opacity-35">

@@ -497,8 +497,9 @@ active chapters (those the phone syncs) as one, in **rounds**:
    of the round's are learnt): you step through it (▶) with the chapter's
    comments and the book's arrows; on the opponent's turn the **Moves** tab
    marks their replies by the database *left out* (in the book, not in your
-   lines) or *not in book* (a gap to fill). Then **Test** asks your moves from the
-   stretch's start; a move missed comes back until you answer it right.
+   lines) or *not in book* (a gap to fill). Then **Test** — at the stretch's
+   end it takes the place of ▶ — replays the line from its first move (the
+   way to the stretch played by itself) and asks your moves in it; a move missed comes back until you answer it right.
    (A chapter's own **Drill** teaches its new moves the same way.) In any
    line, **Learn this stretch again** walks you through the stretch you are
    in and tests it — for a line gone hazy.
