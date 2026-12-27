@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Phone trainer: Due chart** — beside Study all's **Study**: the moves due
+  for the books shown, now and ahead — a bar an hour over the next 48 hours
+  or a bar a day over the next 30 days, each the total due by then (the part
+  come due in it on top), tap one for its figures; below, how many more in
+  3 h, 12 h, 24 h, 7 and 30 days.
+
 ## [0.28.0] - 2026-12-27
 
 ### Added

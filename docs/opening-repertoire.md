@@ -531,6 +531,14 @@ it). The board turns for each chapter's colour, and the header says whose
 chapter it is. Its rounds are kept apart from each book's own, and the
 **Log** has it as "All books shown".
 
+**Due chart**, beside its **Study**, shows the moves due ahead for those
+books, each move once: how many now, and as a bar an hour over the next
+48 hours (or a bar a day over the next 30 days) how many are due by then if
+nothing is studied meantime — the part come due in that hour or day on top.
+Tap a bar for its figures ("By 13:00 (in 3 h): 230 due · +40 that hour");
+below, the moves coming due in 3 and 12 hours, 24 hours, 7 and 30 days.
+Difficult moves wait in the backlog apart; new moves are not counted.
+
 The day's rounds are kept on the device: opening **Study** again the same day
 goes on with the next round, and a round left part-way is taken up where it
 was. On the phone, **Log** shows what you studied — the last 30 days as a
