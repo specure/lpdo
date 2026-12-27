@@ -502,6 +502,29 @@ Description: LPDO chess database command-line tool and client.
  (local or remote), falling back to direct access when no server is running.
 License: Apache-2.0
 
+Package: lpdo-cli
+Architecture: amd64
+Version: 0.28.0
+Priority: optional
+Section: utils
+Maintainer: SPECURE GmbH <jozef.svrcek@specure.com>
+Installed-Size: 66590
+Depends: libc6 (>= 2.34)
+Conflicts: lpdo (<< 0.5.0)
+Replaces: lpdo (<< 0.5.0)
+Filename: pool/main/lpdo-cli_0.28.0_amd64.deb
+Size: 22601252
+MD5sum: a074a4360e9a6d3a7b0dd6e682a6c761
+SHA1: a5e7d38f32f031a394fb0bc0bfbb8a93ea48ee49
+SHA256: 2e8ff389f1142dc13822e225b74803ca02842ae2d9a2002687245655d7dd8e15
+SHA512: 886130463fec0ceaf820deb1c0fb2a978be1e76f84a003176e96b95335912ca3d66b523659eabd19cd9b5e9dff7f09f8753c5d32f3ff23bf66cee46dba0a5efb
+Homepage: https://github.com/specure/lpdo
+Description: LPDO chess database command-line tool and client.
+ The chess-db binary imports TWIC archives, searches games and players, edits
+ the database, and transparently proxies to a running lpdo-server over HTTP
+ (local or remote), falling back to direct access when no server is running.
+License: Apache-2.0
+
 Package: lpdo-server
 Architecture: amd64
 Version: 0.13.0
@@ -964,6 +987,27 @@ Description: LPDO chess database server (system daemon).
  TWIC update scheduler. Listens on 127.0.0.1:7777 for the GUI and CLI.
 License: Apache-2.0
 
+Package: lpdo-server
+Architecture: amd64
+Version: 0.28.0
+Priority: optional
+Section: misc
+Maintainer: SPECURE GmbH <jozef.svrcek@specure.com>
+Installed-Size: 1
+Depends: lpdo-cli (= 0.28.0)
+Filename: pool/main/lpdo-server_0.28.0_amd64.deb
+Size: 2598
+MD5sum: 8d69215dd23037e7acd05b0c00f6fb08
+SHA1: d8cfb0b96cf4d98c0287b9105488a08911db9a9d
+SHA256: 4dac1e3cc1ed6e3e96aae90d1a679fe98200dcac81f25093d9936fba1809532d
+SHA512: c3db20c95d3f8d18e73be1d398be06ad2631be6f9980ed32454492dc5d0dc45b11c66224685159d06ff633c881a3e9ff111cdbd7754400a22f6cae34591294f4
+Homepage: https://github.com/specure/lpdo
+Description: LPDO chess database server (system daemon).
+ Runs `chess-db serve` as a systemd system service under the dedicated `lpdo`
+ user, owning the database under /var/lib/lpdo and running the in-process
+ TWIC update scheduler. Listens on 127.0.0.1:7777 for the GUI and CLI.
+License: Apache-2.0
+
 Package: lpdo
 Architecture: amd64
 Version: 0.13.0
@@ -1335,6 +1379,23 @@ MD5sum: 200fa53988040bd493253316b0c541c0
 SHA1: 8f270b30d5b1f71dbf61d636c7c5b04e9ba542de
 SHA256: 97d91b49dd1912312cdb695ad17de0e232e1280dd30c936fdcb1735ac312bae8
 SHA512: 6bbd13b03cf66f03bd223d43fe61cd8af84dd1ed246021d14872c51880404c487ba1f8c1910954d4659297bac731ba5cc19f1b7002ecc9e6e6e7579f8801e6eb
+Description: LPDO — desktop chess database for managing your games and preparing for tournaments
+ (none)
+
+Package: lpdo
+Architecture: amd64
+Version: 0.28.0
+Priority: optional
+Maintainer: Specure
+Installed-Size: 24066
+Depends: libwebkit2gtk-4.1-0, libgtk-3-0
+Recommends: lpdo-server
+Filename: pool/main/lpdo_0.28.0_amd64.deb
+Size: 8951196
+MD5sum: d6771a47d3b24e1b3a0ac172aaa84db7
+SHA1: 896d64d168c25ada9a0415c1e8ef487f55c3dd2d
+SHA256: 4f0f2314ddade5acbd260b45877a6d973fccea1e4ddc23eef05a04eecbc32372
+SHA512: e317fc64a82b0937246e5942f4de6d2ed85e2d0b82000a5a5a49508956ca1351ce095ca7145c543efabf578fa31ff010f4f123cc9dcbe2c0f88f43d2bd110468
 Description: LPDO — desktop chess database for managing your games and preparing for tournaments
  (none)
 
