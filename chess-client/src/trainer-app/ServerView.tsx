@@ -93,9 +93,10 @@ export default function ServerView({ link, onSave, onClose, pushOn, onPush }: {
           <section className="mt-2 pt-4 border-t border-outline/40 flex flex-col gap-2">
             <h2 className="text-title-sm font-semibold">Review reminder</h2>
             <p className="text-on-surface-variant">
-              A notification when a book has 45 or more learnt moves due for review — new moves do not count — and
-              the count on the app's icon. The books as the list shows them: its colour and ★ Favourites only. The
-              server checks every 15 minutes. A book is told once — again only after you studied it below 45.
+              A notification when the books the list shows (its colour, ★ Favourites only) have 45 or more learnt
+              moves due for review between them, as Study all counts them — new moves do not count — and the count
+              on the app's icon. The server checks every 15 minutes. You are told once — again only after you
+              studied them below 45.
             </p>
             <p className="text-label-sm text-on-surface-variant">
               The message goes from your server through Apple's push service, encrypted: Apple cannot read it.

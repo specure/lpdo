@@ -1,6 +1,6 @@
-// The review reminder (#327, push.rs on the server): a notification when a
-// book this phone shows has its threshold of moves to review (45) — learnt
-// moves due, not new ones. iOS lets a web app on the home screen be woken
+// The review reminder (#327, push.rs on the server): a notification when the
+// books this phone shows have its threshold of moves to review (45) between
+// them — learnt moves due, not new ones, each once, as Study all counts them. iOS lets a web app on the home screen be woken
 // only by Web Push: the phone subscribes through its push service (Apple's,
 // for an iPhone) with the server's key, and tells the server which books it
 // shows — the colour and favourites filters — with the moves the drill asks

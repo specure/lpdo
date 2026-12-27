@@ -453,13 +453,15 @@ those books.
 ### The review reminder
 
 **Server → Review reminder → Turn on** (the trainer on the home screen, iOS
-16.4 or later; allow its notifications) has your server tell you when a book
-has **45 or more learnt moves due for review** — new moves do not count. The
-books are those the list shows, by its colour and **★ Favourites only**; the
-moves those on your **Lines**. The server counts them every 15 minutes, and
-one notification lists every book at 45 or over ("Catalan — 52 to review");
-tapping it opens the trainer. The app's icon shows their moves due as its
-badge. A book is told once, and again only after it was studied below 45.
+16.4 or later; allow its notifications) has your server tell you when the
+books the list shows (by its colour and **★ Favourites only**) have **45 or
+more learnt moves due for review between them** — what **Study all** would
+review, each move once; new moves and difficult ones do not count. The moves
+are those on your **Lines**. The server counts them every 15 minutes; the
+notification gives the total and each book's share ("52 moves to review —
+Catalan 30, Najdorf 22"); tapping it opens the trainer. The app's icon shows
+the total as its badge. You are told once, and again only after the books
+were studied below 45.
 **Send a test** sends one at once.
 
 The message goes from your server through Apple's push service (Web Push),
@@ -506,8 +508,9 @@ round?" **Another round** goes on with the next 45 and 15 (the day's **New
 today** grows to make room); **Done** stops. With **New a day** set to *no
 limit* a round takes every move due, then every new one. With **Auto** on
 the study goes on from one chapter to the next by itself; off, **Next ›**.
-After the moves due the round stops, Auto or not — "The moves due are done"
-— to look back over the lines before **On to the new moves ›**.
+After the moves due the round stops, Auto or not — "Done reviewing moves",
+with the round's figures — to look back over the lines before **On to the
+new moves ›**.
 
 **‹ Previous** goes back through the round's lines, into the chapters before
 too; a line gone back to asks all your moves in it (a right answer before a

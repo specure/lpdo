@@ -242,19 +242,19 @@ export default function TrainerApp() {
   // The review reminder: the books the list shows (its colour, ★ Favourites
   // only), each with the moves the drill asks there — told to the server,
   // which counts those due. And the app's badge, while the app is open: the
-  // moves due in the books at the threshold or over.
+  // moves due in them all (as Study all counts them), at the threshold or over.
   const watched = useMemo(() => {
     if (!chapters || !prefs) return null;
     const favs = new Set(prefs.favouriteBooks);
     return byBook(chapters)
       .filter((b) => prefs.color === "both" || b.color === prefs.color)
       .filter((b) => !prefs.favouriteBooksOnly || favs.has(bookKey(b.book, b.color)))
-      .map((b): WatchBook & { due: number } => {
+      .map((b): WatchBook & { parts: ChapterReview[] } => {
         const keys = new Set<string>();
         for (const c of b.chapters) for (const k of figures.get(c.chapter.id)?.review.keys ?? []) keys.add(k);
-        return { name: b.book, color: b.color, cards: [...keys].sort(), due: studies.get(bookKey(b.book, b.color))?.due ?? 0 };
+        return { name: b.book, color: b.color, cards: [...keys].sort(), parts: b.chapters.flatMap((c) => figures.get(c.chapter.id)?.review ?? []) };
       });
-  }, [chapters, prefs, figures, studies]);
+  }, [chapters, prefs, figures]);
   const watchJson = useMemo(() => watched && JSON.stringify(watched.map(({ name, color, cards }) => ({ name, color, cards }))), [watched]);
   useEffect(() => {
     if (!pushOn || !link || !watchJson) return;
@@ -263,8 +263,9 @@ export default function TrainerApp() {
   }, [pushOn, link, watchJson]);
   useEffect(() => {
     if (!pushOn || !watched) return;
-    void setBadge(watched.filter((b) => b.due >= 45).reduce((s, b) => s + b.due, 0));
-  }, [pushOn, watched]);
+    const due = bookReview(watched.flatMap((b) => b.parts), cards).due;
+    void setBadge(due >= 45 ? due : 0);
+  }, [pushOn, watched, cards]);
   // The moves of the chapters left out, on the drill's lines as for the others.
   const offTotals = useMemo(() => {
     const out = new Map<number, number>();

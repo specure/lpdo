@@ -911,7 +911,9 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
     : phase === "lineDone" ? "Line done"
     : phase === "lineEnd" ? "Line done — Test it again, Review it, or Next"
     : phase === "replayEnd" ? (reviewing ? "End of the line — Test it, or Next" : "Test done — again, Review it, or Next")
-    : anyLine ? "Every line drilled" : study ? "Done in this chapter" : "Done for today";
+    : anyLine ? "Every line drilled" : study?.pauseAfter ? "Done reviewing moves" : study ? "Done in this chapter" : "Done for today";
+  // The review done, the new moves next: a pause, with only the way on.
+  const pausing = phase === "sessionDone" && !anyLine && !!cards && !!study?.onNext && !!study.pauseAfter;
   // The chapter's comment on the move at hand — in a review, the move just
   // played, where the line is being understood; in the drill and a test, the
   // move shown or missed (before, it could give away the move).
@@ -1085,7 +1087,15 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
                 })}
               </div>
             )}
-            {status && <div className={`text-title-sm ${phase === "missed" ? "text-error" : phase === "show" ? "text-primary" : ""}`}>{status}</div>}
+            {/* The pause before the new moves: the way on beside the status. */}
+            {pausing ? (
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="text-title-sm">{status}</div>
+                <button onClick={nextStudyStep} className={`${pill} bg-primary text-on-primary`}>
+                  {study?.nextLabel ?? "Next ›"}
+                </button>
+              </div>
+            ) : status && <div className={`text-title-sm ${phase === "missed" ? "text-error" : phase === "show" ? "text-primary" : ""}`}>{status}</div>}
             {/* A line known, gone hazy: its stretch learnt again. */}
             {!learning && (phase === "review" || atEnd) && (
               <div>
@@ -1113,13 +1123,14 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
             )}
             {phase === "sessionDone" && !anyLine && (
               <div className="text-body-sm">
-                {tally.right + tally.wrong} reviewed · {tally.fresh} new
+                {pausing && study?.round ? <>This round: {roundReviewed} reviewed · <span className="text-success">{roundRight} right</span> · <span className="text-error">{roundWrong} missed</span></>
+                  : <>{tally.right + tally.wrong} reviewed · {tally.fresh} new</>}
                 {!study && counts && counts.fresh > 0 && perDay > 0 && (
                   <> · {counts.fresh} new left in these lines — about {Math.ceil(counts.fresh / perDay)} {Math.ceil(counts.fresh / perDay) === 1 ? "day" : "days"} at {perDay} a day</>
                 )}
               </div>
             )}
-            {phase === "sessionDone" && cards && (
+            {phase === "sessionDone" && cards && !pausing && (
               <div className="flex gap-2 flex-wrap pb-1">
                 {study?.onNext && (
                   <button onClick={nextStudyStep} className={`${pill} bg-primary text-on-primary`}>

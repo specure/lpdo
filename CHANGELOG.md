@@ -27,10 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the move you played is kept: the trainer says how often you played it
   there. The Log counts them; the review reminder does not.
 - **Phone trainer: review reminder** — in **Server**, **Review reminder**
-  has the server send a notification when a book the list shows (its colour,
-  ★ Favourites only) has 45 or more learnt moves due for review (new moves do
-  not count): checked every 15 minutes, one notification for all such books,
-  their moves due on the app's badge. Web Push, encrypted, through Apple's
+  has the server send a notification when the books the list shows (its
+  colour, ★ Favourites only) have 45 or more learnt moves due for review
+  between them, as Study all counts them (new moves do not count): checked
+  every 15 minutes, the total on the app's badge. Web Push, encrypted, through Apple's
   push service; **Send a test** tries it.
 - **Study log kept on the server** — a linked phone sends its study log on
   each sync, and the server keeps every session for good; a phone whose
