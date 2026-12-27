@@ -620,7 +620,7 @@ fn init_drill(conn: &Connection) -> Result<()> {
             id      VARCHAR PRIMARY KEY,  -- the device's own: sent twice, kept once
             card    VARCHAR NOT NULL,     -- <position hash>:<uci>
             at_ms   BIGINT NOT NULL,      -- ms since the epoch
-            kind    VARCHAR NOT NULL,     -- shown | right | wrong | import
+            kind    VARCHAR NOT NULL,     -- shown | right | wrong | cleared | import
             device  VARCHAR,
             -- An import: the card as it stood.
             box     BIGINT,
@@ -638,16 +638,16 @@ fn init_drill(conn: &Connection) -> Result<()> {
         ",
     )?;
     // The cards: worked out from the events, so made anew when their shape
-    // changed — the difficult moves (lapses, hard) — and every card replayed
-    // under the rules as they now are.
-    let has_hard: bool = conn.query_row(
-        "SELECT COUNT(*) > 0 FROM information_schema.columns WHERE table_name = 'drill_cards' AND column_name = 'hard'",
+    // changed — the difficult moves (lapses, hard), then their backlog
+    // (since) — and every card replayed under the rules as they now are.
+    let current: bool = conn.query_row(
+        "SELECT COUNT(*) > 0 FROM information_schema.columns WHERE table_name = 'drill_cards' AND column_name = 'since'",
         [], |r| r.get(0),
     )?;
     let existed: bool = conn.query_row(
         "SELECT COUNT(*) > 0 FROM information_schema.tables WHERE table_name = 'drill_cards'", [], |r| r.get(0),
     )?;
-    if !has_hard {
+    if !current {
         conn.execute_batch(
             "DROP TABLE IF EXISTS drill_cards;
             CREATE TABLE drill_cards (
@@ -657,8 +657,9 @@ fn init_drill(conn: &Connection) -> Result<()> {
                 right_n BIGINT NOT NULL,
                 wrong_n BIGINT NOT NULL,
                 last    BIGINT NOT NULL,
-                lapses  BIGINT NOT NULL,   -- misses after learning, since learnt or cleared
-                hard    BOOLEAN NOT NULL   -- a difficult move: the denser ladder
+                lapses  BIGINT NOT NULL,   -- misses after learning
+                hard    BOOLEAN NOT NULL,  -- a difficult move: in the backlog
+                since   BIGINT NOT NULL    -- in the backlog since (ms; 0: not in it)
             );",
         )?;
         if existed {

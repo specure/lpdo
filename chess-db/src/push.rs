@@ -157,10 +157,11 @@ pub struct BookDue {
 }
 
 /// A phone's books at or over its threshold — learnt moves due now (a card
-/// met before, its review due); new moves have no card and do not count.
+/// met before, its review due); new moves have no card and do not count, nor
+/// difficult ones, waiting in the backlog for the Study.
 pub fn over(s: &Sub, cards: &std::collections::BTreeMap<String, crate::drill::Card>, now: i64) -> Vec<BookDue> {
     s.books.iter().filter_map(|b| {
-        let due = b.cards.iter().collect::<BTreeSet<_>>().into_iter().filter(|k| cards.get(*k).is_some_and(|c| c.due <= now)).count();
+        let due = b.cards.iter().collect::<BTreeSet<_>>().into_iter().filter(|k| cards.get(*k).is_some_and(|c| c.due <= now && !c.hard)).count();
         (due as i64 >= s.threshold).then(|| BookDue { name: b.name.clone(), color: b.color.clone(), due })
     }).collect()
 }

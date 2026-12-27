@@ -14,8 +14,9 @@ import { chooseLines, type Session } from "./session";
 
 /** A card's schedule. `box` 0 is due at once; each right answer moves it up
  *  a box, a wrong one back to 0. Times in ms since the epoch. `lapses`: the
- *  misses after learning since learnt or last cleared; `hard`: a difficult
- *  move, on the denser ladder (absent on cards kept before: none, no). */
+ *  misses after learning; `hard`: a difficult move, in the backlog — looked
+ *  at and tested first in the Study, whether due or not, until cleared;
+ *  `since`: when it went in (absent on cards kept before: none, no, 0). */
 export interface Card {
   box: number;
   due: number;
@@ -24,44 +25,47 @@ export interface Card {
   last: number;
   lapses?: number;
   hard?: boolean;
+  since?: number;
 }
 
 /** Days to the next review, by box. */
 export const INTERVAL_DAYS = [0, 1, 3, 7, 14, 30, 60];
-/** A difficult move's days, by box: a denser climb. A right answer at its
- *  last box (13 days) clears the move — it goes on from the normal ladder's
- *  CLEARED_BOX (14 days; next, 30). */
-export const HARD_DAYS = [0, 1, 1, 2, 3, 5, 8, 13];
-export const CLEARED_BOX = 4;
-/** Misses after learning (with the card at box 1 or more), since learnt or
- *  last cleared, that make a move difficult. */
-export const HARD_LAPSES = 2;
+/** Misses after learning (with the card at box 1 or more) that put a move
+ *  in the backlog of difficult moves. */
+export const HARD_LAPSES = 3;
+/** A move cleared from the backlog keeps this many of its lapses: two more
+ *  misses put it back. */
+export const CLEARED_LAPSES = HARD_LAPSES - 2;
 const DAY = 24 * 60 * 60 * 1000;
 
 /** A card after an answer. A right answer to a card not yet due — met on the
  *  way to one that is — keeps its schedule; a wrong one always sends it back.
- *  A miss after learning is a lapse; the second since learnt or last cleared
- *  makes the move difficult: its boxes HARD_DAYS apart, until a right answer
- *  at the last clears it. The server's drill.rs has the same rules. */
+ *  A miss after learning is a lapse; the third puts the move in the backlog
+ *  of difficult moves, where it stays, whatever its answers, until cleared
+ *  (`clear`). The server's drill.rs has the same rules. */
 export function review(card: Card | undefined, correct: boolean, now: number): Card {
   const c: Card = card ?? { box: 0, due: now, right: 0, wrong: 0, last: now };
-  const lapsesBefore = c.lapses ?? 0;
   if (!correct) {
-    const lapses = c.box >= 1 ? lapsesBefore + 1 : lapsesBefore;
-    return { ...c, box: 0, due: now, wrong: c.wrong + 1, last: now, lapses, hard: !!c.hard || lapses >= HARD_LAPSES };
+    const lapses = c.box >= 1 ? (c.lapses ?? 0) + 1 : (c.lapses ?? 0);
+    const hard = !!c.hard || lapses >= HARD_LAPSES;
+    const since = hard && !c.hard ? now : c.since ?? 0;
+    return { ...c, box: 0, due: now, wrong: c.wrong + 1, last: now, lapses, hard, since };
   }
   if (card && card.due > now) return { ...c, right: c.right + 1, last: now };
-  const up = (card ? c.box : 0) + 1;
-  if (c.hard) {
-    const top = HARD_DAYS.length - 1;
-    if (up >= top) return { ...c, box: CLEARED_BOX, due: now + HARD_DAYS[top] * DAY, right: c.right + 1, last: now, lapses: 0, hard: false };
-    return { ...c, box: up, due: now + HARD_DAYS[up] * DAY, right: c.right + 1, last: now };
-  }
-  const box = Math.min(up, INTERVAL_DAYS.length - 1);
+  const box = Math.min((card ? c.box : 0) + 1, INTERVAL_DAYS.length - 1);
   return { ...c, box, due: now + INTERVAL_DAYS[box] * DAY, right: c.right + 1, last: now };
 }
 
-/** A difficult move: missed twice after learning, not yet cleared. */
+/** A difficult move cleared — looked at, then right at the first answer of
+ *  its test: learnt again (box 1, due tomorrow), CLEARED_LAPSES lapses kept.
+ *  A move not in the backlog (cleared already, on another device): a right
+ *  answer. */
+export function clear(card: Card | undefined, now: number): Card {
+  if (!card?.hard) return review(card, true, now);
+  return { ...card, box: 1, due: now + INTERVAL_DAYS[1] * DAY, right: card.right + 1, last: now, lapses: CLEARED_LAPSES, hard: false, since: 0 };
+}
+
+/** A difficult move: missed three times after learning, in the backlog. */
 export const isHard = (card: Card | undefined) => !!card?.hard;
 
 export const isDue = (card: Card | undefined, now: number) => !card || card.due <= now;
@@ -74,8 +78,9 @@ export const introduce = (now: number): Card => ({ box: 0, due: now, right: 0, w
  *  the day still takes new moves. */
 export const isWork = (card: Card | undefined, now: number, newAllowed: boolean) => (card ? card.due <= now : newAllowed);
 
-/** What happened to a card: a new move shown, or an answer. */
-export type EventKind = "shown" | "right" | "wrong";
+/** What happened to a card: a new move shown, an answer, or a difficult
+ *  move cleared. */
+export type EventKind = "shown" | "right" | "wrong" | "cleared";
 
 /** One event of the drill, as it is kept: on the desktop the server keeps
  *  every one, and works each card out from its events (chess-db's
@@ -87,6 +92,7 @@ export interface DrillEvent { id: string; card: string; at: number; kind: EventK
  *  once (met before, it keeps its card); an answer moves it on or back. */
 export function applyEvent(card: Card | undefined, kind: EventKind, at: number): Card {
   if (kind === "shown") return card ?? introduce(at);
+  if (kind === "cleared") return clear(card, at);
   return review(card, kind === "right", at);
 }
 
@@ -242,16 +248,18 @@ export function hasWork(d: Drill, node: PNode, cards: Record<string, Card>, now:
   return node.children.some((c) => d.inSession.has(c) && hasWork(d, c, cards, now, newAllowed));
 }
 
-/** The cards on the session's lines: how many, how many due now, how many
- *  never answered. */
+/** The cards on the session's lines: how many, how many due now (the
+ *  difficult ones apart), how many never answered, how many difficult (and
+ *  of those, due — a chapter's drill asks them too). */
 export function cardCounts(d: Drill, cards: Record<string, Card>, now: number) {
   const keys = new Set(d.cardOf.values());
-  let due = 0, fresh = 0;
+  let due = 0, fresh = 0, hard = 0, hardDue = 0;
   for (const k of keys) {
     if (!cards[k]) fresh++;
+    else if (cards[k].hard) { hard++; if (cards[k].due <= now) hardDue++; }
     else if (cards[k].due <= now) due++;
   }
-  return { total: keys.size, due, fresh };
+  return { total: keys.size, due, fresh, hard, hardDue };
 }
 
 /** What happens at a position (`path` its moves): the opponent to reply;

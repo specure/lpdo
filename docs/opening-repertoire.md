@@ -279,42 +279,37 @@ is something to practise.
 
 ### Difficult moves
 
-A move you miss **twice after learning it** — a miss once you had it right,
-a day later or more; misses while it is still new do not count — becomes a
-**difficult move**. It comes back more often: after a miss as any move, then
-1, 1, 2, 3, 5, 8 and 13 days (the normal moves: 1, 3, 7, 14, 30, 60). Right
-at 13 days, it is cleared and goes on as a normal move (30, then 60 days). A
-cleared move missed once starts over as a normal move; missed twice, it is
-difficult again. The server works this out from all your answers, so moves
-you have been missing are difficult from the start.
+A move you miss **three times after learning it** — a miss once you had it
+right, a day later or more; misses while it is still new, or again in the
+same session, do not count — becomes a **difficult move**: it goes into the
+book's backlog, and the moves due leave it to the backlog. The server works
+this out from all your answers, so moves you have been missing are
+difficult from the start. The book's line shows how many it has ("3
+difficult · 12 due · 5 new"), and so does each chapter's.
 
-In a book's **Study**, the difficult moves due come first. **Difficult · 4**
-beside **Study** (on the phone in the open book, and **Difficult moves**
-above the books for all the books shown; on the desktop in the book's
-heading) practises them, those due first, in batches of 10 — each in two
-steps. **Look**: each move's position with the book's move as a green arrow
-and the move you keep playing there as a red one, and the chapter's comment;
-you play the book's move — it is played on the board, and half a second later
-the next one comes (**Skip to the test** goes straight on). ⏮ ◀ ▶ ⏭ (and ←
-→ on the desktop) step through the whole line, from the start past the move
-to the end of the chapter's main continuation, the tabs following; **Back to
-the move** returns to it. The look step has the drill's tabs —
-**Line**, **Tree**, **Comments**, **Engine**, **Moves** (how often the move
-is played and how it scores, the book's other moves, your games) and
-**Session** (the batches); the test hides them. **Test**: the same moves in a shuffled
-order, each line played from the start up to it; a miss shows the move and
-asks it again at the end of the batch. After it, **Review this batch**
-goes through its moves again in the order they were tested — with the tabs,
-‹ and › from move to move, ⏮ ◀ ▶ ⏭ through each one's line, each marked right or missed at the first answer — and
-**Test again** asks them once more (a miss counts, as in the first test);
-or on to the next batch. A batch
-completed is kept as practised today, on the device: started again the same
-day, the drill goes on with the moves not practised yet (and, all done,
-offers **Practise again**). It is practice:
-a right answer keeps a move's schedule, due or not, and a first miss counts
-— the **Study** moves them on. Each book's practice is in the **Log**, as
-"Difficult moves". The drill says "Your move — a difficult one" when the
-Study or a chapter's drill asks one.
+Each round of a book's **Study** begins with up to 10 of them, the longest
+in the backlog first, whether due or not — in two steps. **Look**: each
+move's position with the book's move as a green arrow and the move you keep
+playing there as a red one; you play the book's move — it is played on the
+board, and half a second later the next one comes. ⏮ ◀ ▶ ⏭ (and ← → on the desktop) step through the whole
+line, from the start past the move to the end of the chapter's main
+continuation, the tabs following; **Back to the move** returns to it. The
+look step has the drill's tabs — **Line**, **Tree**, **Comments**,
+**Engine**, **Moves** (how often the move is played and how it scores, the
+book's other moves, your other books', your games) and **Session**.
+**Test**: the same moves in a shuffled order, each line played from the
+start up to it, the tabs hidden. Right at the first answer, a move is
+**cleared**: out of the backlog, it starts again as a newly learnt move —
+asked the next day, then 3, 7, 14… days on — and two more misses put it
+back. A miss counts, and the move stays in the backlog for the next round;
+it is shown, you play it, and it is asked again at the end of the test
+(that answer moves nothing). Then **Review these moves** goes through them
+again in the order they were tested — with the tabs, ‹ and › from move to
+move, ⏮ ◀ ▶ ⏭ through each one's line, each marked cleared or missed — and
+**Continue** goes on with the round's moves due and new ones. The **Log**
+counts them in the book's Study ("4 difficult (3 cleared)"); the review
+reminder does not count them. The drill says "Your move — a difficult one"
+when a chapter's drill asks one.
 
 At a miss the trainer keeps the move you played. The next time it tells you
 the habit: "The book move is Bb5. You have played Bc4 here 2 times." The
@@ -479,16 +474,18 @@ drill it came from, and from it each move's schedule — one schedule for the
 whole repertoire. (The cards the desktop drill kept before are brought over
 the first time you drill.)
 
-**Study** on a book's row in the chapters' list — with your moves due today
-and those still new across the book, each move once ("Study · 23/15": 23
-due, 15 new) — drills the book's active
-chapters (those the phone syncs) as one, in **rounds**:
+**Study** on a book's row in the chapters' list — beside the book's moves
+difficult, due today and still new, each move once ("3 difficult · 23 due ·
+15 new"; shown only when there is something to study) — drills the book's
+active chapters (those the phone syncs) as one, in **rounds**:
 
-1. **Moves due** — up to three times **New a day** of them (45 at 15 a day),
-   the most overdue first, whichever chapter they are in: each chapter in
+1. **Difficult moves** — up to 10 of them, looked at, then tested (see
+   *Difficult moves*).
+2. **Moves due** — up to three times **New a day** of them (45 at 15 a day),
+   the difficult ones apart, the most overdue first, whichever chapter they are in: each chapter in
    turn asks its share, the others' moves played by themselves on the way.
    A move in several chapters is asked once.
-2. **New moves** — up to **New a day** of them, the position with the most
+3. **New moves** — up to **New a day** of them, the position with the most
    games in the database first, whichever chapter it is in: a move in one
    chapter may be followed by one in another. A move is never taught before
    a new move of yours on the way to it. New moves are learnt a **stretch**
@@ -509,6 +506,17 @@ round?" **Another round** goes on with the next 45 and 15 (the day's **New
 today** grows to make room); **Done** stops. With **New a day** set to *no
 limit* a round takes every move due, then every new one. With **Auto** on
 the study goes on from one chapter to the next by itself; off, **Next ›**.
+After the moves due the round stops, Auto or not — "The moves due are done"
+— to look back over the lines before **On to the new moves ›**.
+
+**‹ Previous** goes back through the round's lines, into the chapters before
+too; a line gone back to asks all your moves in it (a right answer before a
+move is due keeps its schedule), or steps through it in Review. **Next ›**
+goes forward again — it is there only after going back, at a line's end or a
+chapter's: a line being tested is not skipped. While a line is tested, where
+the round stands is under the board ("Move 12 of 45", the round's right and
+missed); the tabs come back in Review. On the phone, **Study** is in an open
+book, beside its name.
 
 The day's rounds are kept on the device: opening **Study** again the same day
 goes on with the next round, and a round left part-way is taken up where it
@@ -543,8 +551,8 @@ in its own book and says whose move it asks ("Your move — as in Classical
 English"). The other book's move there counts as a miss — each book's move
 is to be known in its own book — and the drill says whose it is ("3.g3 is
 “Other”'s move here; this chapter plays 3.Nf3."). The **Moves** tab lists your other books' moves
-at the position (once the move is answered), and so does the Difficult
-drill's look step.
+at the position (once the move is answered), and so does the look step of
+a Study's difficult moves.
 
 ## What comes next
 

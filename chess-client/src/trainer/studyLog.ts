@@ -1,7 +1,7 @@
 // The study log (#327), kept on this device — and, when the phone is linked,
 // on the server too, for good (sync.ts): what was studied each day —
-// a book's Study (its rounds) or a chapter's drill — the moves reviewed and
-// learnt, the first answers right and missed, and the time spent (between
+// a book's Study (its rounds) or a chapter's drill — the difficult moves
+// tested, the moves reviewed and learnt, the first answers right and missed, and the time spent (between
 // answers, long pauses left out). The last 30 days are kept. A book's rounds
 // of the day are read from it: the next round's number, and a round left
 // part-way resumed.
@@ -28,6 +28,10 @@ export interface LogEntry {
   /** Moves met before and answered; new moves shown. */
   reviewed: number;
   fresh: number;
+  /** Difficult moves looked at and tested (a study), and those cleared —
+   *  right at the first answer (absent on entries kept before: none). */
+  difficult?: number;
+  cleared?: number;
   /** First answers to each move, right and missed. */
   right: number;
   wrong: number;
@@ -37,8 +41,9 @@ export interface LogEntry {
 }
 
 /** A book's study on a day: rounds finished, and the round going on — the
- *  moves it has reviewed and taught so far. */
-export interface BookDay { rounds: number; reviewed: number; fresh: number }
+ *  moves it has reviewed and taught so far, and its first answers right and
+ *  missed (absent on days kept before: none). */
+export interface BookDay { rounds: number; reviewed: number; fresh: number; right?: number; wrong?: number }
 
 interface Log { entries: LogEntry[]; books: Record<string, BookDay> }
 
@@ -123,6 +128,8 @@ export interface LogSession {
   answer(key: string, right: boolean): void;
   /** A new move shown. */
   shown(key: string): void;
+  /** A difficult move tested (its first answer): cleared, or not. */
+  difficult(key: string, cleared: boolean): void;
 }
 
 /** A session begun: its entry made at its first answer. */
@@ -148,14 +155,22 @@ export function startSession(what: { kind: "study" | "drill"; book: string; colo
     if (what.kind !== "study") return;
     const k = bookKey(what.book, what.color);
     const b = l.books[k] ?? { rounds: 0, reviewed: 0, fresh: 0 };
-    l.books[k] = { rounds: b.rounds, reviewed: b.reviewed + (d.reviewed ?? 0), fresh: b.fresh + (d.fresh ?? 0) };
+    l.books[k] = { rounds: b.rounds, reviewed: b.reviewed + (d.reviewed ?? 0), fresh: b.fresh + (d.fresh ?? 0), right: (b.right ?? 0) + (d.right ?? 0), wrong: (b.wrong ?? 0) + (d.wrong ?? 0) };
   };
   return {
     answer: (key, right) => update((e, l) => {
       if (e.keys.includes(key)) return;
       e.keys.push(key);
       if (right) e.right++; else e.wrong++;
+      round(l, right ? { right: 1 } : { wrong: 1 });
       if (!e.shownKeys.includes(key)) { e.reviewed++; round(l, { reviewed: 1 }); }
+    }),
+    difficult: (key, cleared) => update((e) => {
+      if (e.keys.includes(key)) return;
+      e.keys.push(key);
+      if (cleared) e.right++; else e.wrong++;
+      e.difficult = (e.difficult ?? 0) + 1;
+      if (cleared) e.cleared = (e.cleared ?? 0) + 1;
     }),
     shown: (key) => update((e, l) => {
       if (e.shownKeys.includes(key)) return;

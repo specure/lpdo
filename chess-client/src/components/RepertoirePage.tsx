@@ -188,8 +188,6 @@ export default function RepertoirePage({ onOpenGame, open, onOpened }: Props) {
   // chapter, and where one's books disagree — read again when the books
   // change or a drill closes.
   const [reviewing, setReviewing] = useState<number | null>(null);
-  // Its Difficult drill instead of the study.
-  const [difficultMode, setDifficultMode] = useState(false);
   const [drillToday, setDrillToday] = useState<DrillToday | null>(null);
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const [showConflicts, setShowConflicts] = useState(false);
@@ -641,7 +639,6 @@ export default function RepertoirePage({ onOpenGame, open, onOpened }: Props) {
               total: narrowed?.id === book.id ? narrowed.total : undefined,
               conflicts: conflicts.filter((c) => c.moves.some((m) => m.sources.some((x) => x.book_id === book.id))).length,
               onReview: () => setReviewing(book.id),
-              onDifficult: () => { setDifficultMode(true); setReviewing(book.id); },
               onConflicts: () => setShowConflicts(true),
             }}
             onConvert={(ids) => convert(ids, true)}
@@ -730,7 +727,7 @@ export default function RepertoirePage({ onOpenGame, open, onOpened }: Props) {
   return (<>
     {preparingMerge && <PleaseWait text="Merging the chapters…" />}
     {drilling != null && <DrillDialog chapterId={drilling} onClose={() => { setDrilling(null); setDrillReload((n) => n + 1); }} />}
-    {reviewing != null && <StudyDialog bookId={reviewing} difficult={difficultMode} onClose={() => { setReviewing(null); setDifficultMode(false); setDrillReload((n) => n + 1); }} />}
+    {reviewing != null && <StudyDialog bookId={reviewing} onClose={() => { setReviewing(null); setDrillReload((n) => n + 1); }} />}
     {showConflicts && book && (
       <ConflictsDialog conflicts={conflicts} bookId={book.id} onClose={() => setShowConflicts(false)}
         onOpen={(chapterId, c) => { setShowConflicts(false); setOpenHere({ chapterId, key: c.key, moves: c.path, seq: Date.now() }); }} />
@@ -1234,7 +1231,7 @@ function ChaptersList({ book, busy, current, onPick, bookPicked, onPickBook, onM
    *  book today (null: not known — a server without it), how many
    *  positions its moves disagree with another active book's (or
    *  chapter's); the study started, the conflicts shown. */
-  drill?: { today: BookToday | null; total?: number; fresh?: number; outside?: number; conflicts: number; onReview: () => void; onDifficult: () => void; onConflicts: () => void };
+  drill?: { today: BookToday | null; total?: number; fresh?: number; outside?: number; conflicts: number; onReview: () => void; onConflicts: () => void };
   /** Which list: the chapters, or — with their own heading and commands —
    *  the model games (`book.chapters` holds the one or the other). */
   kind?: "chapters" | "models" | "reference";
@@ -1466,28 +1463,32 @@ function ChaptersList({ book, busy, current, onPick, bookPicked, onPickBook, onM
           <span className="flex-1 min-w-0 truncate text-title-sm text-on-surface" title={book.name}>{book.name}</span>
           {/* The book's study: rounds of its moves due, then new ones. */}
           {drill?.today && !arranging && !selecting && (<>
-            {drill.total != null && (
-              <span className="shrink-0 text-label-md text-on-surface-variant"
-                title="Your moves on the drill's lines across the book's active chapters (as Lines and Cut rare ends set them), each once however many chapters have it">
-                {drill.total} {drill.total === 1 ? "move" : "moves"}
-              </span>
-            )}
+            {drill.total != null && (() => {
+              const hard = drill.today.hard ?? 0, due = drill.today.due, fresh = drill.fresh ?? 0;
+              return (
+                <span className="shrink-0 text-label-md text-on-surface-variant"
+                  title={`Your moves on the drill's lines across the book's active chapters (as Lines and Cut rare ends set them), each once however many chapters have it: difficult ones (missed three times after learning), due today and new${drill.outside ? `\n${outsideNote(drill.outside, drillCoverage(), drillCut())}` : ""}`}>
+                  {drill.total} {drill.total === 1 ? "move" : "moves"}
+                  {hard + due + fresh === 0 ? <> · <span className="text-success">all known</span></> : (<>
+                    {hard > 0 && <> · <span className="text-tertiary">{hard} difficult</span></>}
+                    {" · "}<span className="text-primary">{due} due</span> · {fresh} new
+                  </>)}
+                </span>
+              );
+            })()}
             {drill.conflicts > 0 && (
               <button onClick={drill.onConflicts} className="h-7 px-2 rounded-full text-label-md text-tertiary hover:bg-tertiary/8"
                 title={`${drill.conflicts} ${drill.conflicts === 1 ? "position where" : "positions where"} this book plays another move of yours than another active book or chapter — click to see them`}>
                 ≠ {drill.conflicts}
               </button>
             )}
-            {(drill.today.hard ?? 0) > 0 && (
-              <button onClick={drill.onDifficult} className={plain}
-                title={`Practise the book's ${drill.today.hard} difficult ${drill.today.hard === 1 ? "move" : "moves"} — missed twice after learning — whether due or not. A right answer before a move is due is practice; a miss counts.`}>
-                Difficult · {drill.today.hard}
+            {/* Only where there is something to study. */}
+            {(drill.today.hard ?? 0) + drill.today.due + (drill.fresh ?? 0) > 0 && (
+              <button onClick={drill.onReview} className={tonal}
+                title="Study the book's active chapters, round by round: up to 10 difficult moves, looked at then tested; then the moves due on your drill's lines, the most overdue first; then new ones">
+                Study
               </button>
             )}
-            <button onClick={drill.onReview} className={drill.today.due > 0 || !!drill.fresh ? tonal : plain}
-              title={`Study the book's active chapters, round by round: moves due on your drill's lines (${drill.today.due} today), the most overdue first, then new ones in the book's order (${drill.fresh ?? 0} to learn)${drill.outside ? `\n${outsideNote(drill.outside, drillCoverage(), drillCut())}` : ""}`}>
-              Study{drill.today.due > 0 || !!drill.fresh ? ` · ${drill.today.due}/${drill.fresh ?? 0}` : ""}
-            </button>
           </>)}
         </>)}
         {arranging ? (
