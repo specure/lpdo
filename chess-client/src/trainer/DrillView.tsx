@@ -1374,8 +1374,8 @@ export default function DrillView({ chapter, initialCards, store, onClose, study
                   Cut rare ends{cut && (coverage >= 1 ? <span className="text-on-surface-variant"> · none at 100%</span> : s.cut > 0 && <span className="text-on-surface-variant"> · {s.cut} {s.cut === 1 ? "move" : "moves"} cut</span>)}
                 </label>
                 <label className="flex items-center gap-1.5 text-label-md text-on-surface-variant"
-                  title="How many new moves a day takes in, across the whole repertoire; moves due again are always asked">
-                  New a day
+                  title={study ? "New moves in each round of the Study, with three times as many moves due" : "How many new moves a day takes in, across the whole repertoire; moves due again are always asked"}>
+                  {study ? "New per round" : "New a day"}
                   <select value={perDay} onChange={(e) => {
                     const n = Number(e.target.value);
                     setPerDay(n);

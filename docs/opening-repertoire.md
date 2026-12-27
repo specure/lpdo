@@ -320,7 +320,7 @@ with an arrow, and how it stands among the moves played there (the most
 played or a rare one, a surprise for the opponent, with each move's share and
 score), which you play — and asked a little later in the
 same session, then on the schedule. A day takes in only so many new moves,
-across the whole repertoire (**New a day**: 5, 10, 15 — the default — 25 or
+across the whole repertoire (**New per round**, in a chapter's drill a day's: 5, 10, 15 — the default — 25 or
 all); when they are
 used up and the session is done, **Learn 15 more today** adds more, and the end
 of the session says how many are left ("71 new left in these lines — about 5
@@ -435,7 +435,7 @@ Then the trainer syncs when it opens, after each drill or review, and on
   it; unticking a chapter leaves it out — an introduction, say — and it
   leaves the phone, what you learnt kept. The ticks are sent to the server
   together on **Done**, then one sync (**Cancel** drops them);
-- the drill's settings (**Lines**, **Cut rare ends**, **New a day**) are one
+- the drill's settings (**Lines**, **Cut rare ends**, **New per round**) are one
   for the phone and the computer;
 - each book has its **Study** here too.
 
@@ -483,11 +483,11 @@ active chapters (those the phone syncs) as one, in **rounds**:
 
 1. **Difficult moves** — up to 10 of them, looked at, then tested (see
    *Difficult moves*).
-2. **Moves due** — up to three times **New a day** of them (45 at 15 a day),
+2. **Moves due** — up to three times **New per round** of them (45 at 15),
    the difficult ones apart, the most overdue first, whichever chapter they are in: each chapter in
    turn asks its share, the others' moves played by themselves on the way.
    A move in several chapters is asked once.
-3. **New moves** — up to **New a day** of them, the position with the most
+3. **New moves** — up to **New per round** of them, the position with the most
    games in the database first, whichever chapter it is in: a move in one
    chapter may be followed by one in another. A move is never taught before
    a new move of yours on the way to it. New moves are learnt a **stretch**
@@ -505,7 +505,7 @@ active chapters (those the phone syncs) as one, in **rounds**:
 
 Then: "Round 1 done — 45 reviewed · 15 new. Enough for today — or another
 round?" **Another round** goes on with the next 45 and 15 (the day's **New
-today** grows to make room); **Done** stops. With **New a day** set to *no
+today** grows to make room); **Done** stops. With **New per round** set to *no
 limit* a round takes every move due, then every new one. With **Auto** on
 the study goes on from one chapter to the next by itself; off, **Next ›**.
 After the moves due the round stops, Auto or not — "Done reviewing moves",

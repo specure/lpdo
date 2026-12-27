@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **New per round** — the setting beside Lines and Cut rare ends, called
+  *New a day* before: the new moves in each round of a Study (and the moves
+  due, three times as many). A chapter's drill still takes it as a day's.
 - **Phone trainer: Study all** — at the top of the book list, studies every
   book shown (its colour, ★ Favourites only) at once, round by round as a
   book's Study: up to 10 difficult moves, 45 moves due and 15 new ones, from

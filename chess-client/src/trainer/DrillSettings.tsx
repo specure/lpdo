@@ -1,4 +1,4 @@
-// The drill's settings — Lines, Cut rare ends, New a day — where the books
+// The drill's settings — Lines, Cut rare ends, New per round — where the books
 // and chapters are listed: their figures (moves, due, new) follow them, so
 // they are set there too, not only in a drill's Session tab. One set for
 // every book (and, with a server, every device).
@@ -21,8 +21,8 @@ export default function DrillSettings({ onChange, className = "" }: { onChange: 
         <input type="checkbox" checked={cut} onChange={(e) => { saveCut(e.target.checked); onChange(); }} className="accent-primary" />
         Cut rare ends
       </label>
-      <label className="flex items-center gap-1.5" title="New moves a day — and in each round of a book's Study; three times as many moves due a round">
-        New a day
+      <label className="flex items-center gap-1.5" title="New moves in each round of a Study, with three times as many moves due; in a chapter's drill, its new moves a day">
+        New per round
         <select value={perDay} onChange={(e) => { saveNewPerDay(Number(e.target.value)); onChange(); }} className={select}>
           {NEW_PER_DAY_CHOICES.map((n) => <option key={n} value={n}>{n === 0 ? "all" : n}</option>)}
         </select>
