@@ -506,6 +506,17 @@ round?" **Another round** goes on with the next 45 and 15 (the day's **New
 today** grows to make room); **Done** stops. With **New a day** set to *no
 limit* a round takes every move due, then every new one. With **Auto** on
 the study goes on from one chapter to the next by itself; off, **Next ›**.
+After the moves due the round stops, Auto or not — "The moves due are done"
+— to look back over the lines before **On to the new moves ›**.
+
+**‹ Previous** goes back through the round's lines, into the chapters before
+too; a line gone back to asks all your moves in it (a right answer before a
+move is due keeps its schedule), or steps through it in Review. **Next ›**
+goes forward again — it is there only after going back, at a line's end or a
+chapter's: a line being tested is not skipped. While a line is tested, where
+the round stands is under the board ("Move 12 of 45", the round's right and
+missed); the tabs come back in Review. On the phone, **Study** is in an open
+book, beside its name.
 
 The day's rounds are kept on the device: opening **Study** again the same day
 goes on with the next round, and a round left part-way is taken up where it
